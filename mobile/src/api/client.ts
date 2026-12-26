@@ -21,7 +21,7 @@ export function isSessionReplaced(
 ): body is SessionReplacedBody {
   if (status !== 401) return false;
   const data = body as SessionReplacedBody | null | undefined;
-  return data?.code === "SESSION_REPLACED";
+  return data?.code === "SESSION_REPLACED" || data?.error === "SESSION_REPLACED";
 }
 
 const api = axios.create({

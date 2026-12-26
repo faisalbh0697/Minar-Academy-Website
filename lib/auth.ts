@@ -38,24 +38,9 @@ function normalizeSessionUser(user: ApiStudentUser) {
   };
 }
 
-/** Returns JWT `exp` when the access token is a decodable JWT; otherwise null. */
-function getAccessTokenExp(accessToken: string): number | null {
-  const parts = accessToken.split(".");
-  if (parts.length < 2 || !parts[1]) return null;
-  try {
-    const json = Buffer.from(parts[1], "base64url").toString("utf8");
-    const payload = JSON.parse(json) as { exp?: unknown };
-    return typeof payload.exp === "number" ? payload.exp : null;
-  } catch {
-    try {
-      const json = Buffer.from(parts[1], "base64").toString("utf8");
-      const payload = JSON.parse(json) as { exp?: unknown };
-      return typeof payload.exp === "number" ? payload.exp : null;
-    } catch {
-      return null;
-    }
-  }
-}
+// 365 days (within Chrome's 400-day cookie cap); backend `student_sessions`
+// controls real invalidation via logout, password reset, or SESSION_REPLACED.
+const STUDENT_SESSION_MAX_AGE_SECONDS = 365 * 24 * 60 * 60;
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   // Auth.js (NextAuth v5) requires a secret to sign/encrypt tokens and cookies.
@@ -63,7 +48,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   secret: process.env.AUTH_SECRET,
   session: {
     strategy: "jwt",
-    maxAge: 2 * 60 * 60,
+    maxAge: STUDENT_SESSION_MAX_AGE_SECONDS,
   },
   providers: [
     Credentials({
@@ -105,7 +90,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   jwt: {
-    maxAge: 2 * 60 * 60,
+    maxAge: STUDENT_SESSION_MAX_AGE_SECONDS,
   },
   callbacks: {
     async jwt({ token, user }) {
@@ -122,11 +107,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         return null;
       }
 
-      // Never throw here — root layout calls auth() on every page.
-      const exp = getAccessTokenExp(accessToken);
-      if (exp != null && exp < Math.round(Date.now() / 1000)) {
-        return null;
-      }
+      // Do not auto-logout by JWT `exp`: new student tokens have no `exp`, and
+      // legacy 24h tokens remain valid while their DB `student_sessions` row is active.
 
       //@ts-ignore
       if (token.user) {

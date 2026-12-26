@@ -12,7 +12,7 @@ export function isSessionReplaced(
 ): body is ApiErrorBody {
   if (status !== 401) return false;
   const data = body as ApiErrorBody | null | undefined;
-  return data?.code === "SESSION_REPLACED";
+  return data?.code === "SESSION_REPLACED" || data?.error === "SESSION_REPLACED";
 }
 
 export async function handleSessionReplacedClient(
