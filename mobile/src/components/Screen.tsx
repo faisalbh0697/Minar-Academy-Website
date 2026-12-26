@@ -1,6 +1,13 @@
-import React from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+} from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   ScrollView,
   StyleSheet,
   View,
@@ -11,6 +18,18 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { colors, spacing } from "@/theme";
+
+type KeyboardScrollContextValue = {
+  scrollInputIntoView: (nodeHandle: number | null) => void;
+};
+
+const KeyboardScrollContext = createContext<KeyboardScrollContextValue>({
+  scrollInputIntoView: () => undefined,
+});
+
+export function useKeyboardScroll(): KeyboardScrollContextValue {
+  return useContext(KeyboardScrollContext);
+}
 
 type Props = {
   children?: React.ReactNode;
@@ -31,6 +50,22 @@ export function Screen({
   contentContainerStyle,
   edges = ["top", "left", "right"],
 }: Props) {
+  const scrollRef = useRef<ScrollView>(null);
+
+  const scrollInputIntoView = useCallback((nodeHandle: number | null) => {
+    if (nodeHandle == null) return;
+    scrollRef.current?.scrollResponderScrollNativeHandleToKeyboard(
+      nodeHandle,
+      120,
+      true
+    );
+  }, []);
+
+  const keyboardScroll = useMemo(
+    () => ({ scrollInputIntoView }),
+    [scrollInputIntoView]
+  );
+
   if (loading) {
     return (
       <SafeAreaView edges={edges} style={[styles.safe, style]}>
@@ -42,32 +77,36 @@ export function Screen({
     );
   }
 
-  if (scroll) {
-    return (
+  return (
+    <KeyboardAvoidingView behavior="padding" style={styles.flex}>
       <SafeAreaView edges={edges} style={[styles.safe, style]}>
         {header}
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.scrollContent, contentContainerStyle]}
-        >
-          {children}
-        </ScrollView>
+        <KeyboardScrollContext.Provider value={keyboardScroll}>
+          {scroll ? (
+            <ScrollView
+              ref={scrollRef}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={[styles.scrollContent, contentContainerStyle]}
+            >
+              {children}
+            </ScrollView>
+          ) : (
+            <View style={[styles.body, contentContainerStyle as ViewStyle]}>
+              {children}
+            </View>
+          )}
+        </KeyboardScrollContext.Provider>
       </SafeAreaView>
-    );
-  }
-
-  return (
-    <SafeAreaView edges={edges} style={[styles.safe, style]}>
-      {header}
-      <View style={[styles.body, contentContainerStyle as ViewStyle]}>
-        {children}
-      </View>
-    </SafeAreaView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
   safe: {
     flex: 1,
     backgroundColor: colors.surface,

@@ -1,14 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   AppState,
-  Dimensions,
   Linking,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -42,6 +42,7 @@ import {
 } from "@/lib/courseReview";
 import { buildPlyrPlayerHtml } from "@/lib/plyrPlayerHtml";
 import { useLessonWatch } from "@/lib/useLessonWatch";
+import { useProtectClassContent } from "@/lib/useProtectClassContent";
 import {
   flattenLessonsForNavigation,
   LESSON_COMPLETE_THRESHOLD,
@@ -57,8 +58,6 @@ import { useLearningStore, userCourseKey } from "@/store/learningStore";
 type Props = NativeStackScreenProps<AppStackParamList, "LessonPlayer">;
 
 const PLAYER_ORIGIN = "https://minaracademy.com";
-const SCREEN_W = Dimensions.get("window").width;
-const PLAYER_H = Math.round((SCREEN_W * 9) / 16);
 
 function FileTypeIcon({ isPdf }: { isPdf: boolean }) {
   return (
@@ -135,6 +134,9 @@ function DRMLessonPlayerSlot({ children }: { children: React.ReactNode }) {
 const ProtectedDRMLessonPlayerSlot = withDRMProtection(DRMLessonPlayerSlot);
 
 export function LessonPlayerScreen({ navigation, route }: Props) {
+  useProtectClassContent("lesson-player");
+  const { width: screenW } = useWindowDimensions();
+  const playerH = Math.round((screenW * 9) / 16);
   const { t } = useTranslation();
   const notesScrollRef = useRef<ScrollView>(null);
   const user = useAuthStore((s) => s.user);
@@ -280,6 +282,14 @@ export function LessonPlayerScreen({ navigation, route }: Props) {
     return undefined;
   }, [courseQuery.data?.course_chapters, lessonId]);
 
+  const [playerNonce, setPlayerNonce] = useState(0);
+  const [playerFailed, setPlayerFailed] = useState(false);
+
+  useEffect(() => {
+    setPlayerFailed(false);
+    setPlayerNonce(0);
+  }, [lessonId]);
+
   const effectiveSourceType = liveLesson?.source_type ?? sourceType;
   const effectiveSourceData =
     (sourceData?.trim() ? sourceData : null) ??
@@ -378,6 +388,7 @@ export function LessonPlayerScreen({ navigation, route }: Props) {
     vimeoId,
     watch.startAt,
     youtubeId,
+    playerNonce,
   ]);
 
   const { prev, next, index } = useMemo(
@@ -446,6 +457,7 @@ export function LessonPlayerScreen({ navigation, route }: Props) {
           url,
           mimeType: resource.mime_type,
           size: resource.file_size,
+          resourceId: resource.id,
         };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);
@@ -460,6 +472,7 @@ export function LessonPlayerScreen({ navigation, route }: Props) {
         url: link.href,
         mimeType: undefined as string | undefined,
         size: undefined as number | undefined,
+        resourceId: undefined as number | undefined,
       }));
 
     return [...fromApi, ...fromHtml];
@@ -547,9 +560,20 @@ export function LessonPlayerScreen({ navigation, route }: Props) {
         watch.onTick(Math.max(current, duration), duration);
         void watch.completeLesson().catch(() => undefined);
       }
+      if (payload.type === "error") {
+        setPlayerFailed(true);
+      }
+      if (payload.type === "ready" || payload.type === "progress") {
+        setPlayerFailed(false);
+      }
     } catch {
       // Ignore malformed WebView messages.
     }
+  };
+
+  const retryPlayer = () => {
+    setPlayerFailed(false);
+    setPlayerNonce((value) => value + 1);
   };
 
   const openExternal = async () => {
@@ -563,23 +587,42 @@ export function LessonPlayerScreen({ navigation, route }: Props) {
     if (can) await Linking.openURL(watchUrl);
   };
 
+  const resolveMaterialUrl = async (
+    material: (typeof materials)[number]
+  ): Promise<string> => {
+    if (!material.resourceId) return material.url;
+    try {
+      const meta = await api.fetchLessonResourceDownload(
+        courseSlug,
+        lessonId,
+        material.resourceId
+      );
+      if (meta.download_url) return meta.download_url;
+    } catch {
+      // Older API builds may not have the material download route yet.
+    }
+    return material.url;
+  };
+
   const openMaterial = async (material: (typeof materials)[number]) => {
     if (isPdfFile(material.mimeType, `${material.url} ${material.title}`)) {
       const materialId = offlineIdForMaterial(material.url);
       const local = downloadItems[materialId];
+      const pdfUrl = local?.localUri ?? (await resolveMaterialUrl(material));
       navigation.navigate("NoteViewer", {
         title: material.title,
-        pdfUrl: local?.localUri ?? material.url,
+        pdfUrl,
         fileName: material.title,
         fitWidth: true,
       });
       return;
     }
+    const openUrl = await resolveMaterialUrl(material);
     try {
-      await WebBrowser.openBrowserAsync(material.url);
+      await WebBrowser.openBrowserAsync(openUrl);
     } catch {
-      const can = await Linking.canOpenURL(material.url);
-      if (can) await Linking.openURL(material.url);
+      const can = await Linking.canOpenURL(openUrl);
+      if (can) await Linking.openURL(openUrl);
     }
   };
 
@@ -611,6 +654,11 @@ export function LessonPlayerScreen({ navigation, route }: Props) {
     }
     if (downloadingMap[materialId]) return;
     try {
+      const remoteUrl = await resolveMaterialUrl(material);
+      const isPdf = isPdfFile(
+        material.mimeType,
+        `${remoteUrl} ${material.title}`
+      );
       await startDownload({
         lessonId: materialId,
         courseId,
@@ -618,9 +666,9 @@ export function LessonPlayerScreen({ navigation, route }: Props) {
         courseTitle,
         lessonTitle: material.title,
         lessonDescription: lessonDescription ?? null,
-        sourceType: "pdf",
+        sourceType: isPdf ? "pdf" : "file",
         mode: "direct",
-        remoteUrl: material.url,
+        remoteUrl,
       });
     } catch (err) {
       Alert.alert(
@@ -722,7 +770,7 @@ export function LessonPlayerScreen({ navigation, route }: Props) {
         ) : null}
 
         {isTextLesson ? null : (
-          <View style={styles.player}>
+          <View style={[styles.player, { width: screenW, height: playerH }]}>
             <ProtectedDRMLessonPlayerSlot drmCheckKey={lessonId}>
               {nativeVideoUri && watch.ready ? (
                 <ResumableVideoPlayer
@@ -733,23 +781,41 @@ export function LessonPlayerScreen({ navigation, route }: Props) {
                   onEnded={() => void watch.completeLesson().catch(() => undefined)}
                 />
               ) : playerHtml && watch.ready ? (
-                <WebView
-                  key={`webview-${lessonId}`}
-                  source={{ html: playerHtml, baseUrl: PLAYER_ORIGIN }}
-                  style={styles.webview}
-                  containerStyle={styles.webview}
-                  allowsFullscreenVideo
-                  allowsInlineMediaPlayback
-                  mediaPlaybackRequiresUserAction={false}
-                  javaScriptEnabled
-                  domStorageEnabled
-                  mixedContentMode="always"
-                  setSupportMultipleWindows={false}
-                  scrollEnabled={false}
-                  bounces={false}
-                  onMessage={onPlayerMessage}
-                  userAgent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-                />
+                <View style={[styles.webview, { width: screenW, height: playerH }]}>
+                  <WebView
+                    key={`webview-${lessonId}-${playerNonce}`}
+                    source={{ html: playerHtml, baseUrl: PLAYER_ORIGIN }}
+                    style={[styles.webview, { width: screenW, height: playerH }]}
+                    containerStyle={[styles.webview, { width: screenW, height: playerH }]}
+                    originWhitelist={["*"]}
+                    allowsFullscreenVideo
+                    allowsInlineMediaPlayback
+                    mediaPlaybackRequiresUserAction={false}
+                    javaScriptEnabled
+                    domStorageEnabled
+                    mixedContentMode="always"
+                    setSupportMultipleWindows={false}
+                    scrollEnabled={false}
+                    bounces={false}
+                    onMessage={onPlayerMessage}
+                    onError={() => setPlayerFailed(true)}
+                    userAgent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                  />
+                  {playerFailed ? (
+                    <View style={styles.playerError}>
+                      <Text style={styles.fallbackTitle}>
+                        {t("learning.lesson.videoStalled")}
+                      </Text>
+                      <Text style={styles.fallbackMsg}>
+                        {t("learning.lesson.videoStalledHint")}
+                      </Text>
+                      <Button
+                        title={t("learning.lesson.retryPlayer")}
+                        onPress={retryPlayer}
+                      />
+                    </View>
+                  ) : null}
+                </View>
               ) : !watch.ready ? (
                 <View style={styles.fallback}>
                   <Text style={styles.fallbackMsg}>{t("learning.lesson.playerPreparing")}</Text>
@@ -833,13 +899,11 @@ export function LessonPlayerScreen({ navigation, route }: Props) {
                   material.mimeType,
                   `${material.url} ${material.title}`
                 );
-                const canSaveMaterial =
-                  isPdf &&
-                  isDownloadableMaterial(
-                    material.url,
-                    material.title,
-                    material.mimeType
-                  );
+                const canSaveMaterial = isDownloadableMaterial(
+                  material.url,
+                  material.title,
+                  material.mimeType
+                );
                 const materialId = canSaveMaterial
                   ? offlineIdForMaterial(material.url)
                   : null;
@@ -872,12 +936,28 @@ export function LessonPlayerScreen({ navigation, route }: Props) {
                         </Text>
                       </View>
                     </Pressable>
+                    <Pressable
+                      onPress={() => void openMaterial(material)}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={t("learning.lesson.viewMaterial")}
+                      style={({ pressed }) => [
+                        styles.resourceDownloadBtn,
+                        pressed ? { opacity: 0.7 } : null,
+                      ]}
+                    >
+                      <Iconify
+                        icon="solar:eye-bold"
+                        size={20}
+                        color={colors.primary}
+                      />
+                    </Pressable>
                     {canSaveMaterial ? (
                       <Pressable
                         onPress={() => void onMaterialDownloadPress(material)}
                         hitSlop={8}
                         accessibilityRole="button"
-                        accessibilityLabel={t("learning.lesson.saveOffline")}
+                        accessibilityLabel={t("learning.lesson.downloadMaterial")}
                         style={({ pressed }) => [
                           styles.resourceDownloadBtn,
                           pressed ? { opacity: 0.7 } : null,
@@ -996,16 +1076,22 @@ const styles = StyleSheet.create({
     color: colors.inkMuted,
   },
   player: {
-    width: SCREEN_W,
-    height: PLAYER_H,
+    width: "100%",
     backgroundColor: "#000",
     alignSelf: "center",
     overflow: "hidden",
   },
   webview: {
-    width: SCREEN_W,
-    height: PLAYER_H,
+    width: "100%",
+    height: "100%",
     backgroundColor: "#000",
+  },
+  playerError: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.92)",
+    padding: spacing.xl,
+    justifyContent: "center",
+    gap: spacing.md,
   },
   notesScroll: {
     flex: 1,

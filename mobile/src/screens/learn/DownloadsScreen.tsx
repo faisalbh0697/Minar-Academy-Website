@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -186,12 +187,16 @@ export function DownloadsScreen({ navigation }: Props) {
 
   const openItem = (item: OfflineDownload) => {
     if (offlineContentKind(item) === "book") {
-      navigation.navigate("NoteViewer", {
-        title: item.lessonTitle,
-        pdfUrl: item.localUri,
-        fileName: item.lessonTitle,
-        fitWidth: true,
-      });
+      if (isPdfFile(item.contentType, `${item.lessonTitle} ${item.localUri} ${item.fileName ?? ""}`)) {
+        navigation.navigate("NoteViewer", {
+          title: item.lessonTitle,
+          pdfUrl: item.localUri,
+          fileName: item.lessonTitle,
+          fitWidth: true,
+        });
+        return;
+      }
+      void Linking.openURL(item.localUri).catch(() => undefined);
       return;
     }
     openLesson({

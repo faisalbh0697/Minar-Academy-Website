@@ -34,6 +34,18 @@ export interface Source {
   playback_times?: string | null;
 }
 
+export interface LessonResource {
+  id: number;
+  course_id: number;
+  lesson_id: number;
+  mime_type: string;
+  title: string;
+  file_path: string;
+  url?: string;
+  position?: number;
+  file_size?: number;
+}
+
 export interface CourseDetails {
   id: number;
   title: string;
@@ -84,7 +96,7 @@ export interface CourseLesson {
   source: { data: Source };
   is_published: boolean;
   is_public: boolean;
-  resources?: Record<string, string> | null; // filename, mimetype, url, size
+  resources?: LessonResource[] | Record<string, string> | null;
   position: number;
   created_at: string;
   updated_at: string;
@@ -187,6 +199,10 @@ export type CourseViewerProps = {
   quizSubmissionStatuses?: QuizSubmissionStatusMap;
   completedQuizIds?: number[];
   courseCertificate?: Certificate | null;
+  /** Lesson from `?lesson=`. Null when the URL has no class. */
+  requestedLessonId?: number | null;
+  /** Dashboard "continue" link. Opens the unfinished class instead of the syllabus. */
+  resumeRequested?: boolean;
 };
 
 export type ChapterItemProps = {

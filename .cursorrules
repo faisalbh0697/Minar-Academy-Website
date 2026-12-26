@@ -17,10 +17,48 @@
 - Paste values **without** surrounding quotes; avoid trailing spaces/newlines. Prefer `normalizePublicEnvValue`-style handling in `lib/publicEnv.ts` when touching API base URL / app key.
 - `NEXT_PUBLIC_API_URL` should be a full absolute URL (ideally `https://…`). If the scheme is omitted (common copy-paste mistake), `ensureAbsoluteApiBaseUrl` in `lib/publicEnv.ts` prepends `https://` so axios `baseURL` stays valid.
 
-## NextAuth/Auth.js v5 required env
+## NextAuth/Auth.js v5 required env & persistent student session
 - Always set `AUTH_SECRET` in `.env`/deployment envs and wire `secret: process.env.AUTH_SECRET` in `NextAuth(...)`; otherwise Auth.js throws `MissingSecret` and login/auth routes 500.
+- Keep `session.maxAge` and `jwt.maxAge` at `365 * 24 * 60 * 60` (365 days, within Chrome's 400-day cookie cap) and never expire student sessions locally from JWT `exp` in `callbacks.jwt`; the backend `student_sessions` table is authoritative (`401` with `SESSION_REPLACED` on either `code` or `error` logs out).
+
+## Lesson video player (YouTube embeds)
+- All current class videos play through YouTube embeds. Do **not** crop the iframe (`top: -50%` / `height: 200%`) to hide branding — that shows a black screen when YouTube layout shifts, ads appear, or an error overlay is painted.
+- Never import Plyr at module top in a Next.js client component. Plyr 3.8 ESM reads `document` on import, so SSR of `/course/[slug]` and `/user/course/[slug]` returns 500 and students cannot open class pages. Load it with `import("plyr")` inside `useEffect`.
+- Keep the full 16:9 frame. Recover from player `error` and stalled playback (no `timeupdate` for ~12s) by rebuilding the player, then show a retry UI instead of leaving a black screen.
+- Do not destroy/recreate the Plyr instance when only `accessToken` / tracking props change.
+- Mobile WebView must inline Plyr CSS/JS in `plyrPlayerHtml` (`plyrBundle.ts`). Do not load Plyr from a CDN or `/vendor/plyr` — classroom networks and undeployed vendor files leave a black player. Concatenate the bundle; do not interpolate `PLYR_JS` into a template literal (`${` appears in the minified source).
+- Lesson player size must follow `useWindowDimensions`, not `Dimensions.get` at module load. Do not set `androidLayerType="hardware"` on the lesson WebView.
+- Do not block class video for `canMockLocation` or a failed JailMonkey/DeviceInfo check. Many student phones have Developer options, and a missing native module used to mark every production device insecure. Block playback only for a confirmed root/jailbreak; default `getSecurityFailMode()` is `safe`.
+- Classroom WiFi shares one public IP; YouTube may rate-limit embeds. Prefer `youtube.com` (cookies on) over nocookie so viewers are easier to distinguish, and never cover the iframe with a crop that hides YouTube’s error/retry UI.
+
+## Mobile class-content capture
+- Lesson player, notes, and quiz screens must call `useProtectClassContent` (`expo-screen-capture` `usePreventScreenCapture`) so Android `FLAG_SECURE` and iOS capture blocking stay on while that screen is mounted. Do not rely on the DRM root/mock-location gate for screenshot or screen-record protection.
+- Install `expo-screen-capture` with the local Expo SDK CLI (`npx expo install` after `node_modules` exists) so the version stays compatible with Expo 54. A new native/EAS build is required after adding this module.
+
+## Mobile keyboard vs password / form fields
+- Expo SDK 54 Android is always edge-to-edge, so the window does not resize for the keyboard. Auth and password screens must use `Screen` with `KeyboardAvoidingView` `behavior="padding"` on **both** platforms. Never set Android `KeyboardAvoidingView` behavior to `undefined`.
+- Login, register, reset/change password, and other tall forms must be scrollable, and focused `Input` fields must scroll above the keyboard. Do not combine `softwareKeyboardLayoutMode: "pan"` with padding avoidance.
 
 ## Media / R2 images
 - Storefront media should load from Cloudflare R2 (`NEXT_PUBLIC_R2_PUBLIC_BASE`, default `pub-efd14717a6e64bf5b80aaba8bb8cdfce.r2.dev`).
 - Legacy Bunny URLs (`nextrike.b-cdn.net/lurnic/...`) are rewritten via `lib/mediaUrl.ts` → R2 object key (strip `lurnic/`). Prefer `SafeImage` for remote images.
 - If rewritten URLs 404, the object is missing from R2 — re-upload in admin / fix API DB URLs; do not reintroduce Bunny as the primary origin.
+- Chapter material eye/view must open through same-origin `/api/lesson-file?disposition=inline`; download must use `disposition=attachment`. Never `window.open` the raw R2 `file_path` for view (mobile browsers download PDFs) and never trigger download with `window.open` or a cross-origin `<a download>` (those open instead of saving).
+
+## Home course carousel
+- The homepage course Swiper in `app/components/home/Course.tsx` must keep `overflow-hidden` (never `!overflow-visible`). Extra slides stay clipped inside the `.wrapper` and appear one-by-one on next/swipe (`slidesPerGroup={1}`). Overflow-visible lets cards paint past the content area and expands `document` horizontal scroll.
+
+## Mobile loading / splash size
+- `AppLoadingScreen` logo and welcome text must stay a fixed medium size (logo ~186×80, welcome ~22/32). Do not use 220/32 again — resume showed that large layout, while cold start native splash looked tiny.
+- Native splash must match that medium layout: iOS fullscreen `splash.png` with the same logo+welcome, Android `logo.png` at `imageWidth: 186`. Never feed padded `splash.png` into Android 12's small icon slot.
+
+## Course lesson URLs and resume
+- Each enrolled class must have its own URL: `/user/course/{slug}?lesson={id}`. Switching class updates that query so reload, bookmark, and share keep the same class. Use `history.pushState` for class switches so the player is not remounted by an RSC refresh.
+- Dashboard "চালিয়ে যান" must open `?resume=1` and land on the first unfinished class (or the last opened unfinished class), never always lesson 1.
+- Mobile class view must keep a visible back-to-syllabus control, plus previous/next class. Browser back from a class opened in-session must return to the syllabus, not leave the course.
+- `GET /student/orders` returns `ordered_at` and often a null `payment_method`. Order history must format `ordered_at` (never `Invalid Date`) and fall back to `payment_type`.
+- Enrollment/order fetch failure must not render the empty-state copy ("কোনো কোর্স নেই"). Guard missing `accessToken`, retry once, then show a retry error. Dashboard routes need `loading.tsx`.
+
+## Student phone menu
+- Phone dashboard menu (`PhoneMenu`) and desktop sidebar (`SidebarNavigation`) must share `STUDENT_DASHBOARD_NAV`. Every href must be a real `/user/dashboard/*` page. Do not list Wishlist, Reviews, Q&A, Settings, or Teachers Panel unless those student pages exist.
+- Order history on small screens must use stacked cards so status and date stay visible. Do not rely on a wide table that clips at 390px.

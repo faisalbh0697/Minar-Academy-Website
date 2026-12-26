@@ -84,6 +84,7 @@ function localPathForDirectUrl(
   }
   let ext = extensionFromUrl(remoteUrl);
   if (ext === "mp4" && looksPdf) ext = "pdf";
+  if (ext === "mp4" && !looksPdf) ext = "bin";
   return `${downloadsRoot()}lesson_${lessonId}.${ext}`;
 }
 
@@ -107,7 +108,7 @@ export function offlineIdForMaterial(url: string): number {
   return -(((hash >>> 0) % 1_000_000_000) + 1);
 }
 
-/** PDF / note materials only — not lesson video offline. */
+/** Lesson materials (PDF / Word / ZIP / notes) — not lesson video offline. */
 export function isDownloadableMaterial(
   url: string,
   title = "",
@@ -117,8 +118,19 @@ export function isDownloadableMaterial(
   const value = url.trim();
   if (!/^https?:\/\//i.test(value)) return false;
   if (isHostedPdfUrl(value, title, mime)) return true;
-  if (isDriveFileUrl(value) && isPdfFile(mime, `${title} ${value}`)) return true;
-  return false;
+  if (isDriveFileUrl(value)) return true;
+  const hint = `${mime} ${title} ${value}`.toLowerCase();
+  if (
+    hint.includes("pdf") ||
+    hint.includes("msword") ||
+    hint.includes("wordprocessingml") ||
+    hint.includes("zip") ||
+    /\.(pdf|docx?|zip)(\?|#|$)/i.test(hint)
+  ) {
+    return true;
+  }
+  // CDN lesson resources are uploaded as course files even when MIME is generic.
+  return true;
 }
 
 /**
@@ -284,9 +296,12 @@ export async function downloadLessonVideo(params: {
       throw new Error(t("errors.download.notSupported"));
     }
     fileUrl = resolveRemoteDownloadUrl(remoteUrl);
-    fileName = sanitizeFileName(
-      `${params.lessonTitle}.${isPdfFile(undefined, remoteUrl) ? "pdf" : "mp4"}`
-    );
+    const materialExt = isPdfFile(undefined, `${params.lessonTitle} ${remoteUrl}`)
+      ? "pdf"
+      : extensionFromUrl(remoteUrl) !== "mp4"
+        ? extensionFromUrl(remoteUrl)
+        : "bin";
+    fileName = sanitizeFileName(`${params.lessonTitle}.${materialExt}`);
     localUri = localPathForDirectUrl(
       params.lessonId,
       remoteUrl,
@@ -320,7 +335,8 @@ export async function downloadLessonVideo(params: {
       info.exists && "size" in info && typeof info.size === "number"
         ? info.size
         : 0;
-    if (fileSize < 2048) {
+    const minSize = mode === "direct" ? 32 : 2048;
+    if (fileSize < minSize) {
       throw new Error(t("errors.download.saveFailedNetwork"));
     }
 
@@ -491,6 +507,7 @@ export function offlineContentKind(item: OfflineDownload): OfflineContentKind {
   const hint = `${item.lessonTitle} ${item.remoteUrl} ${item.localUri} ${item.sourceType} ${item.fileName ?? ""} ${item.contentType ?? ""}`;
   if (
     item.sourceType === "pdf" ||
+    item.sourceType === "file" ||
     (item.contentType ?? "").includes("pdf") ||
     isPdfFile(undefined, hint)
   ) {

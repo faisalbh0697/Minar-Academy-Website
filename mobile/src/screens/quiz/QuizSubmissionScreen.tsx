@@ -12,12 +12,14 @@ import { StatusPill } from "@/components/StatusPill";
 import { useTranslation } from "@/i18n";
 import { formatDateTime, getApiErrorMessage, stripHtml } from "@/lib/format";
 import { formatSubmittedAnswer, quizResultLabel } from "@/lib/quizzes";
+import { useProtectClassContent } from "@/lib/useProtectClassContent";
 import type { AppStackParamList } from "@/navigation/types";
 import { colors, radii, spacing } from "@/theme";
 
 type Props = NativeStackScreenProps<AppStackParamList, "QuizSubmission">;
 
 export function QuizSubmissionScreen({ navigation, route }: Props) {
+  useProtectClassContent("quiz-submission");
   const { t } = useTranslation();
   const { submissionId, courseSlug } = route.params;
 

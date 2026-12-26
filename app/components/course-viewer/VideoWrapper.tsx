@@ -20,6 +20,8 @@ interface VideoWrapperProps {
   quizSubmissionStatuses?: QuizSubmissionStatusMap;
   completedQuizIds?: number[];
   courseCertificate?: Certificate | null;
+  requestedLessonId?: number | null;
+  resumeRequested?: boolean;
 }
 
 export default function VideoWrapper({
@@ -33,9 +35,12 @@ export default function VideoWrapper({
   quizSubmissionStatuses,
   completedQuizIds,
   courseCertificate,
+  requestedLessonId = null,
+  resumeRequested = false,
 }: VideoWrapperProps) {
-  // Mobile-first default avoids a blank screen while hydrating on phones.
-  const [isMobile, setIsMobile] = useState(true);
+  // Wait until the viewport is known so desktop does not mount then destroy
+  // the mobile player (that remount is a common mid-start black screen).
+  const [isMobile, setIsMobile] = useState<boolean | null>(null);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");
@@ -56,7 +61,13 @@ export default function VideoWrapper({
     quizSubmissionStatuses,
     completedQuizIds,
     courseCertificate,
+    requestedLessonId,
+    resumeRequested,
   };
+
+  if (isMobile == null) {
+    return <div className="w-full aspect-video bg-black" />;
+  }
 
   return isMobile ? (
     <MobileCourseViewer {...viewerProps} />

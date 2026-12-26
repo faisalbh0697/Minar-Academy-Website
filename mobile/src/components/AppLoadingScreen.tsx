@@ -17,6 +17,10 @@ const APP_VERSION =
   Constants.nativeAppVersion ??
   "1.0.0";
 
+/** Fixed medium sizes so cold start and resume never jump between tiny and huge. */
+const LOADING_LOGO_WIDTH = 186;
+const LOADING_LOGO_HEIGHT = 80;
+
 type Props = {
   onReady?: () => void;
 };
@@ -34,12 +38,14 @@ export function AppLoadingScreen({ onReady }: Props) {
           resizeMode="contain"
           accessibilityLabel={t("common.brandName")}
         />
-        <Text style={styles.welcome}>{t("common.welcomeLoading")}</Text>
+        <Text style={styles.welcome} allowFontScaling={false}>
+          {t("common.welcomeLoading")}
+        </Text>
       </View>
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.xl) }]}>
         <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={styles.version}>
+        <Text style={styles.version} allowFontScaling={false}>
           {t("common.version", { version: APP_VERSION })}
         </Text>
       </View>
@@ -59,16 +65,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
   },
   logo: {
-    width: 220,
-    height: 94,
+    width: LOADING_LOGO_WIDTH,
+    height: LOADING_LOGO_HEIGHT,
     marginBottom: spacing.lg,
   },
   welcome: {
-    fontSize: 32,
-    lineHeight: 46,
+    fontSize: 22,
+    lineHeight: 32,
+    fontWeight: "600",
     color: "#000000",
     textAlign: "center",
-    maxWidth: 360,
+    maxWidth: 300,
   },
   footer: {
     alignItems: "center",

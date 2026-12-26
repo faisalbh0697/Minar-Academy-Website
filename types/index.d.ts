@@ -589,10 +589,12 @@ interface StudentOrder {
   invoice_id?: number | string | null;
   total: number;
   payment_method?: string | null;
+  payment_type?: string | null;
   transaction_id?: string | null;
   status?: string | null;
   payment_status?: string | null;
-  created_at: string;
+  ordered_at?: string;
+  created_at?: string;
   customer_note?: string | null;
 }
 

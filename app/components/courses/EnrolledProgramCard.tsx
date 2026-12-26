@@ -2,6 +2,7 @@ import Link from "next/link";
 import React from "react";
 import { FaRegStar } from "react-icons/fa6";
 import SafeImage from "@/app/components/SafeImage";
+import { courseResumeHref } from "@/lib/courseLessonNav";
 
 type ProgramCardProps = {
   item: CourseDetails;
@@ -54,7 +55,7 @@ export default function EnrolledProgramCard({ item }: ProgramCardProps) {
         </div>
 
         <Link
-          href={`/user/course/${item.slug}`}
+          href={courseResumeHref(item.slug)}
           className="inline-block w-full text-center border border-primary text-primary text-sm font-medium rounded-md py-1 transition duration-300 ease-in-out hover:bg-primary hover:text-white focus:outline-none focus:ring-2 focus:ring-primary focus:ring-opacity-50 select-none"
         >
           Continue Course

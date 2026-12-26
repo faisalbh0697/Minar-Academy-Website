@@ -36,10 +36,12 @@ function isDevBuild(): boolean {
 }
 
 /**
- * fail-safe (`safe`): check errors → assume secure (dev-friendly)
- * fail-secure (`secure`): check errors → assume insecure (production-safer)
+ * fail-safe (`safe`): check errors → assume secure so class video still plays
+ * fail-secure (`secure`): check errors → assume insecure
  *
- * Override with EXPO_PUBLIC_SECURITY_FAIL_MODE=safe|secure
+ * Default is fail-safe on every build. A missing native module must not hide
+ * YouTube class videos from the whole class. Override with
+ * EXPO_PUBLIC_SECURITY_FAIL_MODE=safe|secure.
  */
 export function getSecurityFailMode(): SecurityFailMode {
   const raw = (process.env.EXPO_PUBLIC_SECURITY_FAIL_MODE ?? "")
@@ -48,7 +50,7 @@ export function getSecurityFailMode(): SecurityFailMode {
   if (raw === "safe" || raw === "secure") {
     return raw;
   }
-  return isDevBuild() ? "safe" : "secure";
+  return "safe";
 }
 
 function fallbackStatus(mode: SecurityFailMode): DeviceSecurityStatus {
@@ -97,7 +99,9 @@ export function isSuspiciousDevice(status: DeviceSecurityStatus): boolean {
 export function shouldBlockProtectedPlayback(
   status: DeviceSecurityStatus
 ): boolean {
-  return status.isRooted || status.canMockLocation;
+  // Mock-location is true on many student phones with Developer options.
+  // Class playback is YouTube, so only a confirmed root/jailbreak blocks it.
+  return status.isRooted;
 }
 
 export async function checkDeviceSecurity(): Promise<DeviceSecurityStatus> {

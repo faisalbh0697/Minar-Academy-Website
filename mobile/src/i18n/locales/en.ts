@@ -512,6 +512,8 @@ export const en: TranslationTree = {
       offlineSaved: "Offline · Delete",
       saveOffline: "Save offline",
       download: "download",
+      downloadMaterial: "Download material",
+      viewMaterial: "View material",
       lessonCompleted: "Lesson completed",
       markingComplete: "Marking complete…",
       markComplete: "Mark lesson complete",
@@ -523,6 +525,10 @@ export const en: TranslationTree = {
       playerPreparing: "Preparing player…",
       videoNotFound: "Video not found",
       videoPlayFailed: "This lesson's video source cannot be played.",
+      videoStalled: "Video stalled",
+      videoStalledHint:
+        "This can happen when many students watch together on the same WiFi. Try again.",
+      retryPlayer: "Play again",
       courseProgressLabel: "Course progress {{percent}}%{{lessonsPart}}",
       courseProgressLessons: " · {{done}}/{{total}} lessons done",
       lessonWatchLabel: "Watched {{percent}}% of this lesson",
@@ -718,6 +724,7 @@ export const en: TranslationTree = {
     },
     viewer: {
       open: "Open",
+      download: "Download",
     },
   },
 

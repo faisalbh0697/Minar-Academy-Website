@@ -7,12 +7,20 @@ import { redirect } from "next/navigation";
 
 export default async function Page({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ lesson?: string; resume?: string }>;
 }) {
   const { slug } = await params;
+  const query = await searchParams;
+  const parsedLessonId = Number(query.lesson);
+  const requestedLessonId =
+    Number.isFinite(parsedLessonId) && parsedLessonId > 0
+      ? parsedLessonId
+      : null;
   const session = await auth();
-  if (!session) redirect("/auth/login");
+  if (!session?.accessToken || !session.user?.user_id) redirect("/auth/login");
 
   const [courseDetails, courseProgress, courseCertificate] = await Promise.all([
     getCourseBySlug(slug),
@@ -53,6 +61,8 @@ export default async function Page({
       quizSubmissionStatuses={quizSubmissionStatuses}
       completedQuizIds={completedQuizIds}
       courseCertificate={courseCertificate}
+      requestedLessonId={requestedLessonId}
+      resumeRequested={query.resume === "1"}
     />
   );
 }

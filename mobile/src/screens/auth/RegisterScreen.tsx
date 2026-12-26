@@ -1,11 +1,5 @@
 import React, { useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import * as api from "@/api";
@@ -90,9 +84,6 @@ export function RegisterScreen({ navigation }: Props) {
 
   return (
     <Screen scroll edges={["top", "left", "right", "bottom"]}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
         <View style={styles.wrap}>
           <View style={styles.topRow}>
             <Text style={styles.back} onPress={() => navigation.goBack()}>
@@ -152,7 +143,6 @@ export function RegisterScreen({ navigation }: Props) {
             />
           </View>
         </View>
-      </KeyboardAvoidingView>
     </Screen>
   );
 }

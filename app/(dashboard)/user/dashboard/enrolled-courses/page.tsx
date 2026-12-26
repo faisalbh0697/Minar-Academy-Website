@@ -7,7 +7,7 @@ import { ArrowLeft } from "lucide-react";
 
 export default async function EnrolledCoursesPage() {
   const session = await auth();
-  if (!session) redirect("/auth/login");
+  if (!session?.accessToken) redirect("/auth/login");
 
   const { items } = await getStudentLearningReport(session);
 

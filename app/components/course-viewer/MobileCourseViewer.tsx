@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Disclosure,
   DisclosurePanel,
@@ -20,6 +20,14 @@ import CourseReviewPrompt from "./CourseReviewPrompt";
 import { CourseViewerProps, Lesson } from "./types";
 import { processCourseDetailsForViewer } from "./utils";
 import LessonVideoPlayer from "./LessonVideoPlayer";
+import LessonPager from "./LessonPager";
+import {
+  readLastOpenedLessonId,
+  readLessonIdFromLocation,
+  writeLastOpenedLessonId,
+  writeLessonUrl,
+} from "./lessonUrl";
+import { findContinueLesson, lessonNeighbors } from "@/lib/courseLessonNav";
 import { toast } from "sonner";
 import type { CourseProgressData } from "@/lib/courseProgressApi";
 import { useCourseProgressSync } from "@/hooks/useCourseProgressSync";
@@ -31,7 +39,8 @@ import {
   getQuizStatusClasses,
   getQuizStatusLabel,
 } from "@/lib/quizHelpers";
-import { normalizeMediaUrl } from "@/lib/mediaUrl";
+import { downloadLessonResource } from "@/lib/downloadLessonResource";
+import { viewLessonMaterial } from "@/lib/lessonMaterial";
 
 const MobileCourseViewer: React.FC<CourseViewerProps> = ({
   courseDetails,
@@ -44,6 +53,8 @@ const MobileCourseViewer: React.FC<CourseViewerProps> = ({
   quizSubmissionStatuses = {},
   completedQuizIds: initialCompletedQuizIds = [],
   courseCertificate = null,
+  requestedLessonId = null,
+  resumeRequested = false,
 }) => {
   const [completedLessonIds, setCompletedLessonIds] = useState(
     userCompletedLessonIds
@@ -65,10 +76,41 @@ const MobileCourseViewer: React.FC<CourseViewerProps> = ({
     [courseDetails, completedLessonIds, apiProgressPercent]
   );
 
-  const [activeLesson, setActiveLesson] = useState<Lesson | null>(null);
-  const [lastPlayedLessonId, setLastPlayedLessonId] = useState<number | null>(
-    null
+  const lessons = useMemo(
+    () => chapters.flatMap((chapter) => chapter.lessons),
+    [chapters]
   );
+
+  const lessonById = useCallback(
+    (lessonId: number | null) =>
+      lessonId ? lessons.find((lesson) => lesson.id === lessonId) ?? null : null,
+    [lessons]
+  );
+
+  const [activeLesson, setActiveLesson] = useState<Lesson | null>(() => {
+    const requested = lessonById(requestedLessonId);
+    if (requested) return requested;
+    if (resumeRequested) return findContinueLesson(lessons);
+    return null;
+  });
+  const [lastPlayedLessonId, setLastPlayedLessonId] = useState<number | null>(
+    requestedLessonId
+  );
+
+  const openLesson = useCallback(
+    (lesson: Lesson, mode: "push" | "replace" = "push") => {
+      setActiveLesson(lesson);
+      setLastPlayedLessonId(lesson.id);
+      writeLastOpenedLessonId(studentId, courseSlug, lesson.id);
+      writeLessonUrl(courseSlug, lesson.id, mode);
+    },
+    [courseSlug, studentId]
+  );
+
+  const backToSyllabus = useCallback(() => {
+    setActiveLesson(null);
+    writeLessonUrl(courseSlug, null, "push");
+  }, [courseSlug]);
 
   const handleLessonCompleted = useCallback(
     (lessonId: number, data?: CourseProgressData | null) => {
@@ -119,55 +161,76 @@ const MobileCourseViewer: React.FC<CourseViewerProps> = ({
     }
   }, [chapters, activeLesson]);
 
+  useEffect(() => {
+    const fromUrl = lessonById(requestedLessonId ?? readLessonIdFromLocation());
+    if (fromUrl) {
+      setActiveLesson(fromUrl);
+      setLastPlayedLessonId(fromUrl.id);
+      writeLastOpenedLessonId(studentId, courseSlug, fromUrl.id);
+      if (!requestedLessonId) {
+        writeLessonUrl(courseSlug, fromUrl.id, "replace");
+      }
+      return;
+    }
+
+    if (!resumeRequested) return;
+
+    const lastId = readLastOpenedLessonId(studentId, courseSlug);
+    const resume = findContinueLesson(lessons, lastId);
+    if (resume) openLesson(resume, "replace");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courseSlug, studentId]);
+
+  useEffect(() => {
+    const onPop = () => {
+      const lesson = lessonById(readLessonIdFromLocation());
+      setActiveLesson(lesson);
+      if (lesson) setLastPlayedLessonId(lesson.id);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [lessonById]);
+
   // NEW: Keep track of the currently open chapter
   const [openChapterId, setOpenChapterId] = useState<number | null>(null);
 
-  // -------------------------
-  // Floating Back Button Logic
-  // -------------------------
-  const [showBackButton, setShowBackButton] = useState(true);
-  const hideTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const neighbors = activeLesson
+    ? lessonNeighbors(lessons, activeLesson.id)
+    : { prev: null, next: null, index: -1 };
 
-  const resetHideTimer = () => {
-    setShowBackButton(true);
-    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    hideTimerRef.current = setTimeout(() => {
-      setShowBackButton(false);
-    }, 3000);
-  };
+  const [downloadingResourceId, setDownloadingResourceId] = useState<
+    number | null
+  >(null);
 
-  useEffect(() => {
-    if (activeLesson) resetHideTimer();
-  }, [activeLesson]);
-
-  const handleVideoAreaInteract = () => {
-    resetHideTimer();
-  };
-
-  const handleDownloadLessonResource = async (resource: {
+  const handleViewLessonResource = (resource: {
     file_path: string;
     title: string;
   }) => {
+    viewLessonMaterial(resource.file_path, resource.title);
+  };
+
+  const handleDownloadLessonResource = async (resource: {
+    id: number;
+    lesson_id?: number;
+    file_path: string;
+    title: string;
+  }) => {
+    if (downloadingResourceId != null) return;
+    setDownloadingResourceId(resource.id);
     try {
-      const fileUrl = normalizeMediaUrl(resource.file_path) ?? resource.file_path;
-      const res = await fetch(fileUrl, {
-        method: "GET",
+      await downloadLessonResource({
+        courseSlug,
+        lessonId: resource.lesson_id || activeLesson?.id || 0,
+        resourceId: resource.id,
+        filePath: resource.file_path,
+        fileName: resource.title,
+        accessToken,
       });
-
-      if (!res.ok) throw new Error("Failed to fetch file");
-
-      const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = resource.title; // filename
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(url);
     } catch (err) {
       console.error(err);
       toast.error("Download failed");
+    } finally {
+      setDownloadingResourceId(null);
     }
   };
 
@@ -233,9 +296,8 @@ const MobileCourseViewer: React.FC<CourseViewerProps> = ({
                         <div
                           key={lesson.id}
                           onClick={() => {
-                            setActiveLesson(lesson);
-                            setLastPlayedLessonId(lesson.id);
                             setOpenChapterId(chapter.id);
+                            openLesson(lesson);
                           }}
                           className={`p-3 rounded-md cursor-pointer mb-2 border 
                             ${
@@ -247,7 +309,12 @@ const MobileCourseViewer: React.FC<CourseViewerProps> = ({
                         >
                           <h3 className="font-medium text-base flex items-center gap-2">
                             <span>{lesson.completed ? "✔" : `${index + 1}.`}</span>
-                            {lesson.title}
+                            <span className="flex-1">{lesson.title}</span>
+                            {lesson.duration && lesson.duration !== "00:00" ? (
+                              <span className="text-xs text-gray-500 shrink-0">
+                                {lesson.duration}
+                              </span>
+                            ) : null}
                           </h3>
                         </div>
                       );
@@ -318,11 +385,7 @@ const MobileCourseViewer: React.FC<CourseViewerProps> = ({
   // SCREEN 2 — VIDEO WATCH PAGE
   // --------------------------------------------------------------------------
   return (
-    <div
-      className="w-full min-h-screen bg-white font-inter relative mt-4"
-      onClick={handleVideoAreaInteract}
-      onMouseMove={handleVideoAreaInteract}
-    >
+    <div className="w-full min-h-screen bg-white font-inter relative mt-4">
       {/* Video Player */}
       <div className="relative w-full aspect-video bg-black">
         {activeLesson.videoProvider && activeLesson.videoEmbedId ? (
@@ -346,19 +409,27 @@ const MobileCourseViewer: React.FC<CourseViewerProps> = ({
         )}
       </div>
 
-      {/* FLOATING BACK BUTTON */}
-      {showBackButton && (
-        <button
-          onClick={() => setActiveLesson(null)}
-          className="absolute top-3 left-3 bg-black/60 text-white px-3 py-1.5 rounded-full text-sm transition-opacity z-50"
-        >
-          <ArrowLeftIcon className="w-4 h-4" />
-        </button>
-      )}
+      {/* Always-visible back control. The old button hid after 3s. */}
+      <button
+        type="button"
+        onClick={backToSyllabus}
+        className="absolute top-3 left-3 z-50 inline-flex items-center gap-1 rounded-full bg-black/75 px-3 py-1.5 text-sm text-white"
+        aria-label="সিলেবাসে ফিরুন"
+      >
+        <ArrowLeftIcon className="w-4 h-4" />
+        সিলেবাস
+      </button>
 
       {/* Lesson Details */}
-      <div className="p-4">
+      <div className="p-4 space-y-3">
         <h2 className="text-lg font-bold">{activeLesson.title}</h2>
+        <LessonPager
+          hasPrev={Boolean(neighbors.prev)}
+          hasNext={Boolean(neighbors.next)}
+          onPrev={() => neighbors.prev && openLesson(neighbors.prev)}
+          onNext={() => neighbors.next && openLesson(neighbors.next)}
+          onBack={backToSyllabus}
+        />
         <p className="text-gray-700 text-sm md:text-base font-medium">
           By{" "}
           <span className="font-semibold text-blue-600">
@@ -396,13 +467,10 @@ const MobileCourseViewer: React.FC<CourseViewerProps> = ({
                   <div className="flex gap-2 flex-shrink-0">
                     {/* View Button */}
                     <button
-                      onClick={() =>
-                        window.open(
-                          normalizeMediaUrl(resource.file_path) ??
-                            resource.file_path,
-                          "_blank"
-                        )
-                      }
+                      type="button"
+                      onClick={() => handleViewLessonResource(resource)}
+                      aria-label={`View ${resource.title}`}
+                      title="View"
                       className="flex items-center justify-center w-8 h-8 rounded-full bg-blue-500 text-white hover:bg-blue-600"
                     >
                       <Eye className="w-4 h-4" />
@@ -410,8 +478,12 @@ const MobileCourseViewer: React.FC<CourseViewerProps> = ({
 
                     {/* Download Button */}
                     <button
+                      type="button"
                       onClick={() => handleDownloadLessonResource(resource)}
-                      className="flex items-center justify-center w-8 h-8 rounded-full bg-green-500 text-white hover:bg-green-600"
+                      disabled={downloadingResourceId === resource.id}
+                      aria-label={`Download ${resource.title}`}
+                      title="Download"
+                      className="flex items-center justify-center w-8 h-8 rounded-full bg-green-500 text-white hover:bg-green-600 disabled:opacity-60"
                     >
                       <Download className="w-4 h-4" />
                     </button>

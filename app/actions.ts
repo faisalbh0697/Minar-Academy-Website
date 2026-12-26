@@ -5,6 +5,7 @@ import axiosInstance from "@/lib/axiosInstance";
 import { buildLearningReportSummary } from "@/lib/learningReport";
 import type { EnrollmentWithProgress } from "@/lib/learningReport";
 import { normalizeMediaUrl } from "@/lib/mediaUrl";
+import { normalizeStudentOrders } from "@/lib/studentOrders";
 import { Session } from "next-auth";
 
 function withNormalizedCourseMedia<T extends { featured_image?: string | null }>(
@@ -143,25 +144,34 @@ export const getStudentDetails = async (session: Session): Promise<Student> => {
 export const getStudentEnrollments = async (
   session: Session
 ): Promise<Enrollment[]> => {
-  try {
-    const res = await axiosInstance.get("/enrolled/courses", {
-      headers: {
-        "Content-Type": "application/json",
-        "app-key": process.env.NEXT_PUBLIC_APP_KEY,
-        Authorization: `Bearer ${session.accessToken}`,
-      },
-    });
-    return (res.data.data ?? []).map((enrollment: Enrollment) => {
-      if (!enrollment?.course) return enrollment;
-      return {
-        ...enrollment,
-        course: withNormalizedCourseMedia(enrollment.course),
-      };
-    });
-  } catch (error) {
-    console.log(error);
-    return [];
+  if (!session?.accessToken) {
+    throw new Error("Missing student access token");
   }
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await axiosInstance.get("/enrolled/courses", {
+        headers: {
+          "Content-Type": "application/json",
+          "app-key": process.env.NEXT_PUBLIC_APP_KEY,
+          Authorization: `Bearer ${session.accessToken}`,
+        },
+      });
+      return (res.data.data ?? []).map((enrollment: Enrollment) => {
+        if (!enrollment?.course) return enrollment;
+        return {
+          ...enrollment,
+          course: withNormalizedCourseMedia(enrollment.course),
+        };
+      });
+    } catch (error) {
+      lastError = error;
+    }
+  }
+
+  console.error("Failed to fetch enrollments:", lastError);
+  throw new Error("এনরোলমেন্ট লোড হয়নি");
 };
 
 export const getPaymentMethods = async (): Promise<IPaymentMethod[]> => {
@@ -179,11 +189,16 @@ export const getPaymentMethods = async (): Promise<IPaymentMethod[]> => {
   }
 };
 
-const studentAuthHeaders = (session: Session) => ({
-  "Content-Type": "application/json",
-  "app-key": process.env.NEXT_PUBLIC_APP_KEY,
-  Authorization: `Bearer ${session.accessToken}`,
-});
+const studentAuthHeaders = (session: Session) => {
+  if (!session?.accessToken) {
+    throw new Error("Missing student access token");
+  }
+  return {
+    "Content-Type": "application/json",
+    "app-key": process.env.NEXT_PUBLIC_APP_KEY,
+    Authorization: `Bearer ${session.accessToken}`,
+  };
+};
 
 export const getStudentAssignment = async (
   courseSlug: string,
@@ -483,9 +498,9 @@ export const getStudentOrders = async (
     const res = await axiosInstance.get("/student/orders", {
       headers: studentAuthHeaders(session),
     });
-    return res.data.data ?? [];
+    return normalizeStudentOrders(res.data.data);
   } catch (error) {
     console.error("Failed to fetch orders:", error);
-    return [];
+    throw new Error("অর্ডার ইতিহাস লোড হয়নি");
   }
 };

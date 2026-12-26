@@ -18,6 +18,7 @@ import { Button } from "@/components/Button";
 import { Screen } from "@/components/Screen";
 import { useTranslation } from "@/i18n";
 import { getApiErrorMessage } from "@/lib/format";
+import { useProtectClassContent } from "@/lib/useProtectClassContent";
 import { colors, radii, spacing } from "@/theme";
 import type {
   QuizAnswerPayload,
@@ -54,6 +55,7 @@ function stripHtml(html: string): string {
 }
 
 export function QuizScreen({ navigation, route }: Props) {
+  useProtectClassContent("quiz");
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { courseSlug, quizId, quizTitle } = route.params;
@@ -381,6 +383,8 @@ export function QuizScreen({ navigation, route }: Props) {
         </Text>
 
         <ScrollView
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[
             styles.list,

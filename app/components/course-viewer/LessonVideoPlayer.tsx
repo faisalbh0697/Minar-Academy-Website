@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import Plyr from "plyr";
+import type Plyr from "plyr";
 import "plyr/dist/plyr.css";
 
 import {
@@ -43,6 +43,8 @@ interface LessonVideoPlayerProps {
 
 /** Ignore gaps larger than this — pause / seek / tab blur. */
 const MAX_TICK_GAP_SECONDS = 4;
+const STALL_RECOVER_MS = 12_000;
+const MAX_AUTO_RECOVERIES = 3;
 
 export default function LessonVideoPlayer({
   provider,
@@ -66,8 +68,25 @@ export default function LessonVideoPlayer({
   const lastTickAtRef = useRef<number | null>(null);
   const pendingWatchSecondsRef = useRef(0);
   const onLessonCompletedRef = useRef(onLessonCompleted);
+  const trackingRef = useRef({
+    lessonId,
+    courseId,
+    courseSlug,
+    accessToken,
+    studentId,
+    watchSource,
+  });
+  const lastMediaTimeRef = useRef(0);
+  const lastProgressAtRef = useRef(Date.now());
+  const playingRef = useRef(false);
+  const recoveriesRef = useRef(0);
+  const resumeAtRef = useRef(0);
+  const playbackErrorRef = useRef<string | null>(null);
+  const flushProgressRef = useRef<(() => void) | null>(null);
 
   const [isPlayerVisible, setIsPlayerVisible] = useState(false);
+  const [playerEpoch, setPlayerEpoch] = useState(0);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
 
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -88,12 +107,30 @@ export default function LessonVideoPlayer({
   }, [onLessonCompleted]);
 
   useEffect(() => {
+    trackingRef.current = {
+      lessonId,
+      courseId,
+      courseSlug,
+      accessToken,
+      studentId,
+      watchSource,
+    };
+  }, [lessonId, courseId, courseSlug, accessToken, studentId, watchSource]);
+
+  useEffect(() => {
     completePostedRef.current = isAlreadyCompleted;
     maxPositionRef.current = 0;
     lastSaveRef.current = 0;
     lastTickAtRef.current = null;
     pendingWatchSecondsRef.current = 0;
-  }, [lessonId, isAlreadyCompleted]);
+    recoveriesRef.current = 0;
+    resumeAtRef.current = 0;
+    lastMediaTimeRef.current = 0;
+    lastProgressAtRef.current = Date.now();
+    playbackErrorRef.current = null;
+    setPlaybackError(null);
+    setPlayerEpoch(0);
+  }, [lessonId, videoId, isAlreadyCompleted]);
 
   const formatTime = (sec: number) => {
     if (typeof sec !== "number" || sec < 0 || isNaN(sec)) return "0:00";
@@ -102,6 +139,35 @@ export default function LessonVideoPlayer({
       .toString()
       .padStart(2, "0");
     return `${m}:${s}`;
+  };
+
+  const rebuildPlayer = (reason: "error" | "stall" | "manual") => {
+    const player = playerInstance.current;
+    if (player && player.currentTime > 0) {
+      resumeAtRef.current = player.currentTime;
+    } else if (maxPositionRef.current > 0) {
+      resumeAtRef.current = maxPositionRef.current;
+    }
+
+    if (reason !== "manual" && recoveriesRef.current >= MAX_AUTO_RECOVERIES) {
+      const message =
+        "ভিডিও আটকে গেছে। একই ওয়াইফাইয়ে অনেকে একসাথে দেখলে YouTube সাময়িকভাবে ব্লক করতে পারে। আবার চেষ্টা করুন।";
+      playbackErrorRef.current = message;
+      setPlaybackError(message);
+      setPlaying(false);
+      playingRef.current = false;
+      return;
+    }
+
+    if (reason !== "manual") {
+      recoveriesRef.current += 1;
+    } else {
+      recoveriesRef.current = 0;
+      playbackErrorRef.current = null;
+      setPlaybackError(null);
+    }
+
+    setPlayerEpoch((value) => value + 1);
   };
 
   useEffect(() => {
@@ -113,68 +179,108 @@ export default function LessonVideoPlayer({
       return;
     }
 
-    const trackingEnabled =
-      lessonId != null && courseSlug && accessToken && studentId;
+    let cancelled = false;
+    let stallTimer: number | undefined;
+    let onVisible: (() => void) | undefined;
 
-    const instance = new Plyr(playerRef.current, {
+    const setupPlayer = async () => {
+      // Plyr 3.8 ESM reads `document` at import time, so Next SSR must not load it.
+      let PlyrPlayer: typeof Plyr;
+      try {
+        ({ default: PlyrPlayer } = await import("plyr"));
+      } catch {
+        if (!cancelled) {
+          const message = "ভিডিও প্লেয়ার লোড হয়নি। আবার চেষ্টা করুন।";
+          playbackErrorRef.current = message;
+          setPlaybackError(message);
+        }
+        return;
+      }
+      if (cancelled || !playerRef.current) return;
+
+    const instance = new PlyrPlayer(playerRef.current, {
       controls: [],
       settings: [],
       clickToPlay: false,
       hideControls: false,
       disableContextMenu: true,
       youtube: {
-        noCookie: true,
+        // Cookies help YouTube tell classroom viewers apart on a shared IP.
+        noCookie: false,
         modestbranding: true,
         controls: 0,
         rel: 0,
         iv_load_policy: 3,
         showinfo: 0,
+        playsinline: 1,
+        origin: typeof window !== "undefined" ? window.location.origin : "",
       },
       vimeo: { portrait: false, title: false, controls: false },
       fullscreen: { enabled: false },
     });
 
     playerInstance.current = instance;
+    lastProgressAtRef.current = Date.now();
 
     const flushWatchTime = () => {
-      if (!trackingEnabled || !accessToken) return;
+      const tracking = trackingRef.current;
+      if (!tracking.accessToken || tracking.lessonId == null) return;
       const seconds = Math.floor(pendingWatchSecondsRef.current);
       if (seconds < 1) return;
       pendingWatchSecondsRef.current -= seconds;
       void flushWatchSeconds({
         seconds,
-        accessToken,
-        courseId,
-        lessonId: lessonId ?? undefined,
-        source: watchSource,
+        accessToken: tracking.accessToken,
+        courseId: tracking.courseId,
+        lessonId: tracking.lessonId,
+        source: tracking.watchSource,
       }).catch(() => undefined);
     };
 
     const flushWatchProgress = () => {
       flushWatchTime();
-      if (!trackingEnabled || lessonId == null || maxPositionRef.current <= 0) {
+      const tracking = trackingRef.current;
+      if (
+        tracking.lessonId == null ||
+        !tracking.courseSlug ||
+        !tracking.accessToken ||
+        maxPositionRef.current <= 0
+      ) {
         return;
       }
       void saveWatchPosition(
-        courseSlug!,
-        lessonId,
+        tracking.courseSlug,
+        tracking.lessonId,
         maxPositionRef.current,
         instance.duration,
-        accessToken!,
-        studentId
+        tracking.accessToken,
+        tracking.studentId
       );
     };
+    flushProgressRef.current = flushWatchProgress;
 
     instance.on("ready", () => {
       setDuration(formatTime(instance.duration));
       setVolume(instance.volume);
+      playbackErrorRef.current = null;
+      setPlaybackError(null);
 
-      if (trackingEnabled && lessonId != null) {
+      const tracking = trackingRef.current;
+      const resumeAt = resumeAtRef.current;
+      if (resumeAt > 0 && instance.duration > 0 && resumeAt < instance.duration - 2) {
+        instance.currentTime = resumeAt;
+        maxPositionRef.current = Math.max(maxPositionRef.current, resumeAt);
+      } else if (
+        tracking.lessonId != null &&
+        tracking.courseSlug &&
+        tracking.accessToken &&
+        tracking.studentId
+      ) {
         void loadWatchPosition(
-          courseSlug!,
-          lessonId,
-          accessToken!,
-          studentId
+          tracking.courseSlug,
+          tracking.lessonId,
+          tracking.accessToken,
+          tracking.studentId
         ).then((saved) => {
           if (
             saved > 0 &&
@@ -185,15 +291,17 @@ export default function LessonVideoPlayer({
             maxPositionRef.current = saved;
           }
         });
+      }
 
+      if (tracking.accessToken) {
         void flushWatchSeconds({
           seconds: 0,
-          accessToken: accessToken!,
+          accessToken: tracking.accessToken,
         }).catch(() => undefined);
       }
 
       if (autoPlay) {
-        instance.play();
+        void instance.play();
       }
     });
 
@@ -204,7 +312,25 @@ export default function LessonVideoPlayer({
       setCurrentTime(formatTime(current));
       setProgress(total > 0 ? (current / total) * 100 : 0);
 
-      if (!trackingEnabled || !lessonId || total <= 0) return;
+      if (current > lastMediaTimeRef.current + 0.2) {
+        lastMediaTimeRef.current = current;
+        lastProgressAtRef.current = Date.now();
+        recoveriesRef.current = 0;
+        if (playbackErrorRef.current) {
+          playbackErrorRef.current = null;
+          setPlaybackError(null);
+        }
+      }
+
+      const tracking = trackingRef.current;
+      if (
+        tracking.lessonId == null ||
+        !tracking.courseSlug ||
+        !tracking.accessToken ||
+        total <= 0
+      ) {
+        return;
+      }
 
       if (current > maxPositionRef.current) {
         maxPositionRef.current = current;
@@ -234,24 +360,30 @@ export default function LessonVideoPlayer({
       ) {
         completePostedRef.current = true;
         flushWatchProgress();
-        void postLessonComplete(courseSlug!, lessonId, accessToken!).then(
-          (progress) => {
-            onLessonCompletedRef.current?.(lessonId, progress);
-          }
-        );
+        void postLessonComplete(
+          tracking.courseSlug,
+          tracking.lessonId,
+          tracking.accessToken
+        ).then((progressData) => {
+          onLessonCompletedRef.current?.(tracking.lessonId!, progressData);
+        });
       }
     });
 
     instance.on("play", () => {
       setPlaying(true);
+      playingRef.current = true;
       lastTickAtRef.current = Date.now();
+      lastProgressAtRef.current = Date.now();
     });
     instance.on("pause", () => {
       setPlaying(false);
+      playingRef.current = false;
       lastTickAtRef.current = null;
       flushWatchProgress();
     });
     instance.on("ended", () => {
+      playingRef.current = false;
       lastTickAtRef.current = null;
       flushWatchProgress();
     });
@@ -259,26 +391,43 @@ export default function LessonVideoPlayer({
       setMuted(instance.muted);
       setVolume(instance.volume);
     });
+    instance.on("error", () => {
+      rebuildPlayer("error");
+    });
+    instance.on("stalled", () => {
+      lastProgressAtRef.current = Date.now() - STALL_RECOVER_MS + 4000;
+    });
+
+    stallTimer = window.setInterval(() => {
+      if (document.hidden) {
+        lastProgressAtRef.current = Date.now();
+        return;
+      }
+      if (!playingRef.current || playbackErrorRef.current) return;
+      if (Date.now() - lastProgressAtRef.current < STALL_RECOVER_MS) return;
+      rebuildPlayer("stall");
+    }, 3000);
+
+    onVisible = () => {
+      if (!document.hidden) lastProgressAtRef.current = Date.now();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    };
+
+    void setupPlayer();
 
     return () => {
-      flushWatchProgress();
+      cancelled = true;
+      if (stallTimer) window.clearInterval(stallTimer);
+      if (onVisible) document.removeEventListener("visibilitychange", onVisible);
+      flushProgressRef.current?.();
+      flushProgressRef.current = null;
       if (playerInstance.current) playerInstance.current.destroy();
       if (hideControlsTimeout.current)
         clearTimeout(hideControlsTimeout.current);
       playerInstance.current = null;
     };
-  }, [
-    provider,
-    videoId,
-    isPlayerVisible,
-    autoPlay,
-    lessonId,
-    courseId,
-    courseSlug,
-    accessToken,
-    studentId,
-    watchSource,
-  ]);
+  }, [provider, videoId, isPlayerVisible, autoPlay, playerEpoch]);
 
   const toggleFullscreen = () => {
     if (!wrapperRef.current) return;
@@ -384,6 +533,7 @@ export default function LessonVideoPlayer({
     >
       {isPlayerVisible && (
         <div
+          key={`${provider}-${videoId}-${playerEpoch}`}
           ref={playerRef}
           data-plyr-provider={provider}
           data-plyr-embed-id={videoId}
@@ -391,15 +541,30 @@ export default function LessonVideoPlayer({
         />
       )}
 
-      <div
-        className="absolute inset-0 z-30"
-        onClick={handleSurfaceToggle}
-        onMouseMove={handleMouseMove}
-        onTouchStart={handleMouseMove}
-        aria-hidden
-      />
+      {!playbackError && (
+        <div
+          className="absolute inset-0 z-30"
+          onClick={handleSurfaceToggle}
+          onMouseMove={handleMouseMove}
+          onTouchStart={handleMouseMove}
+          aria-hidden
+        />
+      )}
 
-      {showControls && (
+      {playbackError && (
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-black/90 px-4 text-center text-white">
+          <p className="text-sm leading-6">{playbackError}</p>
+          <button
+            type="button"
+            className="rounded-md bg-white px-4 py-2 text-sm font-semibold text-black"
+            onClick={() => rebuildPlayer("manual")}
+          >
+            আবার চালান
+          </button>
+        </div>
+      )}
+
+      {showControls && !playbackError && (
         <div
           className="absolute inset-0 z-40 flex flex-col justify-end px-4 py-3 pointer-events-none"
           onMouseMove={handleMouseMove}
@@ -536,23 +701,23 @@ export default function LessonVideoPlayer({
         iframe {
           pointer-events: none;
         }
-        .plyr__video-embed iframe {
-          top: 0;
+        .plyr, .plyr__video-wrapper, .plyr__video-embed {
+          width: 100%;
           height: 100%;
+          background: #000;
         }
-
+        .plyr__video-embed iframe {
+          top: 0 !important;
+          left: 0 !important;
+          width: 100% !important;
+          height: 100% !important;
+        }
         .plyr--paused {
           background: #000;
         }
-
         .plyr__poster {
           background-size: cover;
           z-index: 2;
-        }
-
-        .plyr__video-embed iframe {
-          top: -50%;
-          height: 200%;
         }
       `}</style>
     </div>

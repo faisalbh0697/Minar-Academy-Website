@@ -1,12 +1,5 @@
 import React, { useState } from "react";
-import {
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Alert, StyleSheet, Text, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import * as api from "@/api";
@@ -77,6 +70,7 @@ export function ChangePasswordScreen({ navigation }: Props) {
 
   return (
     <Screen
+      scroll
       header={
         <AppHeader
           title={t("profile.changePassword.title")}
@@ -84,10 +78,6 @@ export function ChangePasswordScreen({ navigation }: Props) {
         />
       }
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.flex}
-      >
         <View style={styles.sheet}>
           <Text style={styles.sub}>{t("profile.changePassword.subtitle")}</Text>
           <Input
@@ -118,13 +108,11 @@ export function ChangePasswordScreen({ navigation }: Props) {
             onPress={() => void onSubmit()}
           />
         </View>
-      </KeyboardAvoidingView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   sheet: {
     padding: spacing.xl,
     gap: spacing.lg,

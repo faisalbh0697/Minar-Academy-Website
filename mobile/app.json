@@ -31,6 +31,7 @@
       "package": "com.minaracademy.app",
       "versionCode": 28,
       "allowBackup": false,
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -54,6 +55,25 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FFFFFF",
+          "resizeMode": "contain",
+          "ios": {
+            "image": "./assets/splash.png",
+            "resizeMode": "contain",
+            "enableFullScreenImage_legacy": true,
+            "backgroundColor": "#FFFFFF"
+          },
+          "android": {
+            "image": "./assets/logo.png",
+            "imageWidth": 186,
+            "resizeMode": "contain",
+            "backgroundColor": "#FFFFFF"
+          }
+        }
+      ],
       [
         "expo-secure-store",
         {

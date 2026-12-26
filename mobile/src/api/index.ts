@@ -242,6 +242,37 @@ export async function fetchLessonOfflineDownload(
   }
 }
 
+/** Authenticated lesson material URL (PDF / Word / ZIP). */
+export async function fetchLessonResourceDownload(
+  courseSlug: string,
+  lessonId: number,
+  resourceId: number
+): Promise<LessonOfflineDownloadData> {
+  try {
+    const { data } = await api.get<ApiEnvelope<LessonOfflineDownloadData>>(
+      `/course/${courseSlug}/lessons/${lessonId}/resources/${resourceId}/download`,
+      { params: { format: "json" } }
+    );
+    if (!data.data?.download_url) {
+      throw new Error("MISSING_DOWNLOAD_URL");
+    }
+    return data.data;
+  } catch (err) {
+    if (isAxiosError(err)) {
+      const status = err.response?.status ?? 0;
+      const body = err.response?.data as
+        | { error?: string; code?: string; message?: string }
+        | undefined;
+      const code = body?.error ?? body?.code ?? "";
+      const error = new Error(code || `DOWNLOAD_HTTP_${status}`);
+      (error as Error & { status?: number; code?: string }).status = status;
+      (error as Error & { status?: number; code?: string }).code = code;
+      throw error;
+    }
+    throw err;
+  }
+}
+
 export async function fetchLessonVideoProgress(
   courseSlug: string,
   lessonId: number

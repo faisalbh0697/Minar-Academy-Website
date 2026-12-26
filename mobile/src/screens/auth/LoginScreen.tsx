@@ -1,12 +1,5 @@
 import React, { useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
@@ -48,71 +41,70 @@ export function LoginScreen({ navigation }: Props) {
   };
 
   return (
-    <Screen edges={["top", "left", "right", "bottom"]}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.flex}
+    <Screen
+      scroll
+      edges={["top", "left", "right", "bottom"]}
+      contentContainerStyle={styles.flexGrow}
+    >
+      <LinearGradient
+        colors={[colors.primaryDark, colors.primary, "#2f857c"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.hero}
       >
-        <LinearGradient
-          colors={[colors.primaryDark, colors.primary, "#2f857c"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.hero}
-        >
-          <Text style={styles.tagline}>{t("auth.tagline")}</Text>
-        </LinearGradient>
+        <Text style={styles.tagline}>{t("auth.tagline")}</Text>
+      </LinearGradient>
 
-        <View style={styles.sheet}>
-          <LanguageToggle variant="light" style={styles.langToggle} />
-          <View style={styles.logoWrap}>
-            <BrandLogo size="md" navigateHome={false} style={styles.sheetLogo} />
-          </View>
-          <Text style={styles.heading}>{t("auth.signIn")}</Text>
-          <Text style={styles.sub}>{t("auth.signInSubtitle")}</Text>
-
-          <View style={styles.form}>
-            <Input
-              label={t("auth.email")}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              autoComplete="email"
-              value={email}
-              onChangeText={setEmail}
-              placeholder={t("auth.emailPlaceholder")}
-            />
-            <View style={styles.passwordField}>
-              <Input
-                label={t("auth.password")}
-                secureTextEntry
-                value={password}
-                onChangeText={setPassword}
-                placeholder={t("auth.passwordPlaceholder")}
-                autoComplete="password"
-              />
-              <Pressable
-                style={styles.forgotLink}
-                onPress={() => navigation.navigate("ForgotPassword")}
-                hitSlop={8}
-              >
-                <Text style={styles.forgotText}>{t("auth.forgotPassword")}</Text>
-              </Pressable>
-            </View>
-            {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Button title={t("auth.continue")} loading={loading} onPress={onSubmit} />
-            <Button
-              title={t("auth.createAccount")}
-              variant="ghost"
-              onPress={() => navigation.navigate("Register")}
-            />
-          </View>
+      <View style={styles.sheet}>
+        <LanguageToggle variant="light" style={styles.langToggle} />
+        <View style={styles.logoWrap}>
+          <BrandLogo size="md" navigateHome={false} style={styles.sheetLogo} />
         </View>
-      </KeyboardAvoidingView>
+        <Text style={styles.heading}>{t("auth.signIn")}</Text>
+        <Text style={styles.sub}>{t("auth.signInSubtitle")}</Text>
+
+        <View style={styles.form}>
+          <Input
+            label={t("auth.email")}
+            autoCapitalize="none"
+            keyboardType="email-address"
+            autoComplete="email"
+            value={email}
+            onChangeText={setEmail}
+            placeholder={t("auth.emailPlaceholder")}
+          />
+          <View style={styles.passwordField}>
+            <Input
+              label={t("auth.password")}
+              secureTextEntry
+              value={password}
+              onChangeText={setPassword}
+              placeholder={t("auth.passwordPlaceholder")}
+              autoComplete="password"
+            />
+            <Pressable
+              style={styles.forgotLink}
+              onPress={() => navigation.navigate("ForgotPassword")}
+              hitSlop={8}
+            >
+              <Text style={styles.forgotText}>{t("auth.forgotPassword")}</Text>
+            </Pressable>
+          </View>
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+          <Button title={t("auth.continue")} loading={loading} onPress={onSubmit} />
+          <Button
+            title={t("auth.createAccount")}
+            variant="ghost"
+            onPress={() => navigation.navigate("Register")}
+          />
+        </View>
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
+  flexGrow: { flexGrow: 1 },
   hero: {
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.xxxl,

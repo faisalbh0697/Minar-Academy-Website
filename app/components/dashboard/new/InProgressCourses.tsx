@@ -11,7 +11,7 @@ export default function InProgressCourses({
   return (
     <section className="mt-6 bg-white rounded">
       <h2 className="text-lg font-semibold text-gray-700 mb-4">
-        চলমান কোর্স
+        আপনার কোর্স
       </h2>
       {items
         .filter((item) => item.enrollment.course)

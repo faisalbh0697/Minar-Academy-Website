@@ -119,7 +119,6 @@ export function LearningReportDashboard({
             iconBg="#eff6ff"
             label={t("learning.report.correctAnswerRate")}
             value={`${metrics.correctAnswerRate}%`}
-            hint
           />
 
           <MetricCard

@@ -1,8 +1,6 @@
 import React, { useState } from "react";
 import {
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -172,9 +170,6 @@ export function EditProfileScreen({ navigation }: Props) {
         />
       }
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
         <View style={styles.wrap}>
           <BrandLogo size="sm" />
           <Text style={styles.heading}>{t("profile.editScreen.title")}</Text>
@@ -262,7 +257,6 @@ export function EditProfileScreen({ navigation }: Props) {
             />
           </View>
         </View>
-      </KeyboardAvoidingView>
     </Screen>
   );
 }

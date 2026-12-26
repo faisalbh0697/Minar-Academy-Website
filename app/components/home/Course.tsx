@@ -21,7 +21,7 @@ export default function Course({
   const router = useRouter();
 
   return (
-    <div className="wrapper py-10 mt-0 md:mt-10 relative">
+    <div className="wrapper py-10 mt-0 md:mt-10 relative overflow-x-hidden">
       <p className="text-center text-3xl sm:text-4xl md:text-5xl font-bold mb-10 px-2">
         অনলাইন ব্যাচে ভর্তি চলছে — এখনই আপনার পছন্দের কোর্সে এনরোল করুন!
       </p>
@@ -43,20 +43,22 @@ export default function Course({
       <Swiper
         modules={[Navigation]}
         spaceBetween={20}
-        slidesPerView={1.15}
+        slidesPerView={1}
+        slidesPerGroup={1}
         centeredSlides={false}
         touchStartPreventDefault={false}
         threshold={8}
+        watchOverflow
         navigation={{
           prevEl: ".swiper-button-prev-custom",
           nextEl: ".swiper-button-next-custom",
         }}
         breakpoints={{
-          640: { slidesPerView: 2 },
-          768: { slidesPerView: 3 },
-          1024: { slidesPerView: 4 },
+          640: { slidesPerView: 2, slidesPerGroup: 1 },
+          768: { slidesPerView: 3, slidesPerGroup: 1 },
+          1024: { slidesPerView: 4, slidesPerGroup: 1 },
         }}
-        className="relative !overflow-visible px-1"
+        className="relative overflow-hidden px-1 py-2"
       >
         <button
           type="button"

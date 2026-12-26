@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { courseResumeHref } from "@/lib/courseLessonNav";
 import type { EnrollmentWithProgress, LearningReportSummary } from "@/lib/learningReport";
 
 function StatCard({
@@ -43,7 +44,7 @@ export default function LearningReportOverview({
 }) {
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
         <StatCard
           label="এনরোলড কোর্স"
           value={summary.enrolledCourses}
@@ -96,7 +97,7 @@ export default function LearningReportOverview({
                   <tr key={enrollment.id} className="border-t border-gray-100">
                     <td className="px-4 py-3">
                       <Link
-                        href={`/user/course/${course.slug}`}
+                        href={courseResumeHref(course.slug)}
                         className="font-medium text-gray-900 hover:text-indigo-600 line-clamp-2"
                       >
                         {course.title}

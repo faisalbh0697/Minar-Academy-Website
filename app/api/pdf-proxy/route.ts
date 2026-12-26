@@ -1,29 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { publicApiBaseUrl } from "@/lib/publicEnv";
-
-function isAllowedPdfHost(hostname: string): boolean {
-  const trustedFragments = [
-    "amazonaws.com",
-    "cloudfront.net",
-    "digitaloceanspaces.com",
-    "minar",
-    "lurnic",
-  ];
-
-  if (publicApiBaseUrl) {
-    try {
-      const apiHost = new URL(publicApiBaseUrl).hostname;
-      if (hostname === apiHost || hostname.endsWith(`.${apiHost}`)) {
-        return true;
-      }
-    } catch {
-      // ignore invalid API base URL
-    }
-  }
-
-  return trustedFragments.some((fragment) => hostname.includes(fragment));
-}
+import { isAllowedMediaHost } from "@/lib/allowedMediaHost";
 
 export async function GET(request: NextRequest) {
   const rawUrl = request.nextUrl.searchParams.get("url");
@@ -42,7 +19,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Invalid protocol" }, { status: 400 });
   }
 
-  if (!isAllowedPdfHost(parsed.hostname)) {
+  if (!isAllowedMediaHost(parsed.hostname)) {
     return NextResponse.json({ error: "Forbidden host" }, { status: 403 });
   }
 
@@ -64,6 +41,7 @@ export async function GET(request: NextRequest) {
       headers: {
         "Content-Type":
           upstream.headers.get("Content-Type") ?? "application/pdf",
+        "Content-Disposition": "inline",
         "Cache-Control": "public, max-age=3600",
       },
     });

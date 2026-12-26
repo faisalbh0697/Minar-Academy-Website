@@ -1,7 +1,10 @@
 /**
  * Same player UX as web `LessonVideoPlayer` (Plyr + custom chrome).
+ * Plyr is inlined so classroom WiFi / blocked CDNs cannot leave a black screen.
  * Loaded inside RN WebView with baseUrl so YouTube Error 153 is avoided.
  */
+import { PLYR_CSS, PLYR_JS } from "@/lib/plyrBundle";
+
 export function buildPlyrPlayerHtml(params: {
   provider: "youtube" | "vimeo";
   videoId: string;
@@ -13,13 +16,13 @@ export function buildPlyrPlayerHtml(params: {
   const safeTitle = title.replace(/[<>&"']/g, "");
   const startSeconds = Number.isFinite(startAt) ? Math.max(0, startAt) : 0;
 
-  return `<!DOCTYPE html>
+  const markup = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/plyr@3.7.8/dist/plyr.css" />
+  <style>${PLYR_CSS}</style>
   <style>
     :root {
       --ma-primary: #246962;
@@ -44,19 +47,26 @@ export function buildPlyrPlayerHtml(params: {
     .plyr__video-embed {
       padding-bottom: 0 !important;
     }
-    /*
-      Fit the full 16:9 frame (no horizontal zoom that cuts the whiteboard).
-      Mild vertical inset only hides YT title/logo chrome without cropping content.
-      Interaction is blocked via pointer-events + #hit overlay + custom #ui.
-    */
+    /* Keep the full 16:9 frame so whiteboard content and YouTube errors stay visible. */
     .plyr__video-embed iframe {
       pointer-events: none !important;
       position: absolute !important;
-      top: -6% !important;
+      top: 0 !important;
       left: 0 !important;
       width: 100% !important;
-      height: 112% !important;
+      height: 100% !important;
       border: 0 !important;
+    }
+    #errorBox {
+      display: none; position: absolute; inset: 0; z-index: 50;
+      background: rgba(0,0,0,.92); color: #fff; padding: 16px;
+      align-items: center; justify-content: center; text-align: center;
+      flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.45;
+    }
+    #errorBox.show { display: flex; }
+    #retryBtn {
+      border: 0; border-radius: 8px; background: #fff; color: #111;
+      font-weight: 700; padding: 8px 14px;
     }
     #hit {
       position: absolute; inset: 0; z-index: 20;
@@ -143,6 +153,10 @@ export function buildPlyrPlayerHtml(params: {
   <div id="shell">
     <div id="player" data-plyr-provider="${provider}" data-plyr-embed-id="${videoId}"></div>
     <div id="hit"></div>
+    <div id="errorBox">
+      <div>ভিডিও আটকে গেছে। আবার চেষ্টা করুন। একই ওয়াইফাইয়ে অনেকে দেখলে একটু পর আবার চালু হতে পারে।</div>
+      <button id="retryBtn" type="button">আবার চালান</button>
+    </div>
     <div id="ui" class="hidden">
       <div id="times"><span id="cur">0:00</span><span id="dur">0:00</span></div>
       <input id="seek" type="range" min="0" max="100" value="0" step="0.1" />
@@ -177,8 +191,9 @@ export function buildPlyrPlayerHtml(params: {
       ${safeTitle ? `<div id="caption">${safeTitle}</div>` : ""}
     </div>
   </div>
+`;
 
-  <script src="https://cdn.jsdelivr.net/npm/plyr@3.7.8/dist/plyr.min.js"></script>
+  const playerJs = `
   <script>
     (function () {
       var autoPlay = ${autoPlay ? "true" : "false"};
@@ -197,6 +212,40 @@ export function buildPlyrPlayerHtml(params: {
       var hideTimer = null;
       var playing = false;
       var lastPost = 0;
+      var lastMediaTime = 0;
+      var lastProgressAt = Date.now();
+      var recoveries = 0;
+      var errorBox = document.getElementById("errorBox");
+      var retryBtn = document.getElementById("retryBtn");
+
+      function showError() {
+        if (errorBox) errorBox.classList.add("show");
+        post({ type: "error" });
+      }
+
+      function hideError() {
+        if (errorBox) errorBox.classList.remove("show");
+      }
+
+      function recover(reason) {
+        if (player && player.currentTime > 0) startAt = player.currentTime;
+        if (reason !== "manual" && recoveries >= 3) {
+          showError();
+          return;
+        }
+        if (reason !== "manual") recoveries += 1;
+        else recoveries = 0;
+        hideError();
+        try { if (player) player.destroy(); } catch (err) {}
+        player = null;
+        var host = document.getElementById("player");
+        if (host) {
+          host.innerHTML = "";
+          host.setAttribute("data-plyr-provider", "${provider}");
+          host.setAttribute("data-plyr-embed-id", "${videoId}");
+        }
+        boot();
+      }
 
       function post(msg) {
         try {
@@ -229,6 +278,10 @@ export function buildPlyrPlayerHtml(params: {
 
       function boot() {
         if (player) return;
+        if (typeof Plyr === "undefined") {
+          showError();
+          return;
+        }
         poster.classList.add("gone");
         ui.classList.remove("hidden");
 
@@ -239,7 +292,7 @@ export function buildPlyrPlayerHtml(params: {
           hideControls: true,
           disableContextMenu: true,
           youtube: {
-            noCookie: true,
+            noCookie: false,
             customControls: true,
             modestbranding: 1,
             controls: 0,
@@ -249,7 +302,8 @@ export function buildPlyrPlayerHtml(params: {
             iv_load_policy: 3,
             cc_load_policy: 0,
             playsinline: 1,
-            showinfo: 0
+            showinfo: 0,
+            origin: "https://minaracademy.com"
           },
           vimeo: { byline: false, portrait: false, title: false, controls: false },
           fullscreen: { enabled: false }
@@ -261,8 +315,11 @@ export function buildPlyrPlayerHtml(params: {
             player.currentTime = startAt;
           }
           post({ type: "ready", duration: player.duration || 0, current: player.currentTime || 0 });
+          lastProgressAt = Date.now();
+          hideError();
           if (autoPlay) player.play();
         });
+        player.on("error", function () { recover("error"); });
         player.on("play", function () {
           playing = true;
           setPlayIcon(true);
@@ -294,6 +351,12 @@ export function buildPlyrPlayerHtml(params: {
           durEl.textContent = fmt(d);
           if (d > 0) seek.value = String((c / d) * 100);
           var now = Date.now();
+          if (c > lastMediaTime + 0.2) {
+            lastMediaTime = c;
+            lastProgressAt = now;
+            recoveries = 0;
+            hideError();
+          }
           if (now - lastPost >= 1000) {
             lastPost = now;
             post({ type: "progress", current: c, duration: d });
@@ -360,9 +423,34 @@ export function buildPlyrPlayerHtml(params: {
 
       ui.addEventListener("touchstart", function () { showUi(true); }, { passive: true });
 
-      if (startAt > 0 || autoPlay) boot();
+      if (retryBtn) {
+        retryBtn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          recover("manual");
+        });
+      }
+
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) lastProgressAt = Date.now();
+      });
+
+      setInterval(function () {
+        if (document.hidden) {
+          lastProgressAt = Date.now();
+          return;
+        }
+        if (!playing || !player) return;
+        if (Date.now() - lastProgressAt < 12000) return;
+        recover("stall");
+      }, 3000);
+
+      if (autoPlay || startAt > 0) boot();
     })();
   </script>
 </body>
 </html>`;
+
+  // Concatenate Plyr itself: the minified bundle contains `${` which would
+  // break if interpolated into a template literal.
+  return markup + "<script>" + PLYR_JS + "</script>" + playerJs;
 }

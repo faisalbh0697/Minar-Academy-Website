@@ -209,11 +209,11 @@ export function extractYouTubeId(raw: string): string | null {
 
   const patterns = [
     /youtu\.be\/([A-Za-z0-9_-]{11})/,
-    /youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})/,
-    /youtube\.com\/embed\/([A-Za-z0-9_-]{11})/,
-    /youtube\.com\/shorts\/([A-Za-z0-9_-]{11})/,
-    /youtube\.com\/live\/([A-Za-z0-9_-]{11})/,
-    /src=["'](?:https?:\/\/)?(?:www\.)?youtube\.com\/embed\/([A-Za-z0-9_-]{11})/,
+    /youtube(?:-nocookie)?\.com\/watch\?(?:[^#]*&)?v=([A-Za-z0-9_-]{11})/,
+    /youtube(?:-nocookie)?\.com\/embed\/([A-Za-z0-9_-]{11})/,
+    /youtube(?:-nocookie)?\.com\/shorts\/([A-Za-z0-9_-]{11})/,
+    /youtube(?:-nocookie)?\.com\/live\/([A-Za-z0-9_-]{11})/,
+    /src=["'](?:https?:\/\/)?(?:www\.)?youtube(?:-nocookie)?\.com\/embed\/([A-Za-z0-9_-]{11})/,
   ];
 
   for (const pattern of patterns) {
@@ -228,7 +228,7 @@ export function extractYouTubeId(raw: string): string | null {
 export function youtubeEmbedUrl(raw: string): string | null {
   const id = extractYouTubeId(raw);
   if (!id) return null;
-  return `https://www.youtube-nocookie.com/embed/${id}?playsinline=1&rel=0&modestbranding=1&controls=0&fs=0&iv_load_policy=3&cc_load_policy=0&disablekb=1&showinfo=0`;
+  return `https://www.youtube.com/embed/${id}?playsinline=1&rel=0&modestbranding=1&controls=0&fs=0&iv_load_policy=3&cc_load_policy=0&disablekb=1&showinfo=0`;
 }
 
 /** HTML player — fixes YouTube Error 153 in Android WebView (needs Referer/origin). */
@@ -236,7 +236,7 @@ export function youtubePlayerHtml(raw: string): string | null {
   const id = extractYouTubeId(raw);
   if (!id) return null;
 
-  const src = `https://www.youtube-nocookie.com/embed/${id}?playsinline=1&rel=0&modestbranding=1&controls=0&fs=0&iv_load_policy=3&cc_load_policy=0&disablekb=1&showinfo=0`;
+  const src = `https://www.youtube.com/embed/${id}?playsinline=1&rel=0&modestbranding=1&controls=0&fs=0&iv_load_policy=3&cc_load_policy=0&disablekb=1&showinfo=0`;
 
   return `<!DOCTYPE html>
 <html>
@@ -248,8 +248,8 @@ export function youtubePlayerHtml(raw: string): string | null {
       html, body { margin: 0; padding: 0; background: #000; height: 100%; overflow: hidden; }
       .wrap { position: fixed; inset: 0; overflow: hidden; }
       iframe {
-        position: absolute; left: 0; top: -6%;
-        width: 100%; height: 112%; border: 0; pointer-events: none;
+        position: absolute; left: 0; top: 0;
+        width: 100%; height: 100%; border: 0; pointer-events: none;
       }
     </style>
   </head>

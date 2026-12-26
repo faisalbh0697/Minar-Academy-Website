@@ -8,6 +8,7 @@ import { Session } from "next-auth";
 import { HiChevronDown, HiChevronUp } from "react-icons/hi";
 
 import useToggleStore from "@/hooks/useToggle";
+import { STUDENT_DASHBOARD_NAV } from "@/lib/studentDashboardNav";
 import { doCretendentialLogout, getAllCategories } from "../actions";
 
 type MenuItem = {
@@ -25,20 +26,10 @@ const defaultMenu: MenuItem[] = [
   { name: "শিক্ষক হিসেবে যোগ দিন", link: "https://forms.gle/4DG5BjQpV3RoSUS18" },
 ];
 
-const dashboardItems: MenuItem[] = [
-  { name: "Dashboard", link: "/user/dashboard" },
-  { name: "My Assignments", link: "/user/dashboard/assignments" },
-  { name: "My Profile", link: "/user/dashboard/profile" },
-  { name: "Enrolled Courses", link: "/user/dashboard/enrolled-courses" },
-  { name: "Wishlist", link: "/user/dashboard/wishlist" },
-  { name: "Reviews", link: "/user/dashboard/reviews" },
-  { name: "My Quiz Attempts", link: "/user/dashboard/quizzes" },
-  { name: "Order History", link: "/user/dashboard/orders" },
-  { name: "Notifications", link: "/user/dashboard/notifications" },
-  { name: "Question & Answer", link: "/user/dashboard/qa" },
-  { name: "Teachers Panel", link: "/teachers" },
-  { name: "Settings", link: "/user/dashboard/settings" },
-];
+const dashboardItems: MenuItem[] = STUDENT_DASHBOARD_NAV.map((item) => ({
+  name: item.label,
+  link: item.href,
+}));
 
 export default function PhoneMenu({ session }: { session: Session | null }) {
   const router = useRouter();

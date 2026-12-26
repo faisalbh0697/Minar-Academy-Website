@@ -13,7 +13,7 @@ export default async function HomeLayout({
   children: ReactNode;
 }) {
   const session = await auth();
-  if (!session) redirect("/auth/login");
+  if (!session?.accessToken) redirect("/auth/login");
 
   return (
     <div>

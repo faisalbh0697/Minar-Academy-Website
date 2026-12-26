@@ -1,5 +1,6 @@
 import Link from "next/link";
 import SafeImage from "@/app/components/SafeImage";
+import { courseResumeHref } from "@/lib/courseLessonNav";
 
 export default function InProgressCourseCard({
   course,
@@ -14,7 +15,7 @@ export default function InProgressCourseCard({
   const hasProgress = Boolean(progress);
 
   return (
-    <Link href={`/user/course/${course.slug}`}>
+    <Link href={courseResumeHref(course.slug)}>
       <div className="border border-gray-200 p-2 rounded-lg flex flex-col md:flex-row gap-4 bg-white mb-4 last:mb-0 hover:border-purple-300 hover:shadow-sm transition-colors">
         <div className="w-full md:w-40 md:h-28 flex-shrink-0">
           <SafeImage

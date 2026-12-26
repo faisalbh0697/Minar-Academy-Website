@@ -3,21 +3,13 @@ import { ArrowLeft } from "lucide-react";
 import { getStudentOrders } from "@/app/actions";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import {
+  formatOrderDate,
+  formatPaymentLabel,
+} from "@/lib/studentOrders";
 
 function formatPrice(amount: number): string {
   return `৳${amount.toLocaleString("bn-BD")}`;
-}
-
-function formatWhen(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString("bn-BD", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  } catch {
-    return iso;
-  }
 }
 
 function statusLabel(order: StudentOrder): string {
@@ -26,7 +18,7 @@ function statusLabel(order: StudentOrder): string {
 
 export default async function OrdersPage() {
   const session = await auth();
-  if (!session) redirect("/auth/login");
+  if (!session?.accessToken) redirect("/auth/login");
 
   const orders = await getStudentOrders(session);
 
@@ -55,48 +47,75 @@ export default async function OrdersPage() {
           </Link>
         </div>
       ) : (
-        <div className="rounded-lg border border-gray-200 bg-white overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-gray-50 text-gray-600">
-                <tr>
-                  <th className="text-left px-4 py-3 font-medium">কোর্স</th>
-                  <th className="text-left px-4 py-3 font-medium">ইনভয়েস</th>
-                  <th className="text-left px-4 py-3 font-medium">মোট</th>
-                  <th className="text-left px-4 py-3 font-medium">পেমেন্ট</th>
-                  <th className="text-left px-4 py-3 font-medium">স্ট্যাটাস</th>
-                  <th className="text-left px-4 py-3 font-medium">তারিখ</th>
-                </tr>
-              </thead>
-              <tbody>
-                {orders.map((order) => (
-                  <tr key={order.id} className="border-t border-gray-100">
-                    <td className="px-4 py-3 font-medium text-gray-900">
-                      {order.course_title}
-                    </td>
-                    <td className="px-4 py-3 text-gray-700">
-                      {order.invoice_id ?? "—"}
-                    </td>
-                    <td className="px-4 py-3 text-gray-700">
-                      {formatPrice(order.total)}
-                    </td>
-                    <td className="px-4 py-3 text-gray-700">
-                      {order.payment_method ?? "—"}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 capitalize">
-                        {statusLabel(order)}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-gray-600">
-                      {formatWhen(order.created_at)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <>
+          <div className="space-y-3 md:hidden">
+            {orders.map((order) => (
+              <article
+                key={order.id}
+                className="rounded-lg border border-gray-200 bg-white p-4 space-y-2"
+              >
+                <h2 className="font-semibold text-gray-900">{order.course_title}</h2>
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <span className="text-gray-700">{formatPrice(order.total)}</span>
+                  <span className="inline-flex rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 capitalize">
+                    {statusLabel(order)}
+                  </span>
+                </div>
+                <p className="text-sm text-gray-600">
+                  {formatPaymentLabel(order)}
+                  {" · "}
+                  {formatOrderDate(order.ordered_at ?? order.created_at ?? "")}
+                </p>
+                <p className="text-xs text-gray-500">
+                  ইনভয়েস {order.invoice_id ?? "—"}
+                </p>
+              </article>
+            ))}
           </div>
-        </div>
+
+          <div className="hidden md:block rounded-lg border border-gray-200 bg-white overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 text-gray-600">
+                  <tr>
+                    <th className="text-left px-4 py-3 font-medium">কোর্স</th>
+                    <th className="text-left px-4 py-3 font-medium">ইনভয়েস</th>
+                    <th className="text-left px-4 py-3 font-medium">মোট</th>
+                    <th className="text-left px-4 py-3 font-medium">পেমেন্ট</th>
+                    <th className="text-left px-4 py-3 font-medium">স্ট্যাটাস</th>
+                    <th className="text-left px-4 py-3 font-medium">তারিখ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orders.map((order) => (
+                    <tr key={order.id} className="border-t border-gray-100">
+                      <td className="px-4 py-3 font-medium text-gray-900">
+                        {order.course_title}
+                      </td>
+                      <td className="px-4 py-3 text-gray-700">
+                        {order.invoice_id ?? "—"}
+                      </td>
+                      <td className="px-4 py-3 text-gray-700">
+                        {formatPrice(order.total)}
+                      </td>
+                      <td className="px-4 py-3 text-gray-700">
+                        {formatPaymentLabel(order)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="inline-flex rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 capitalize">
+                          {statusLabel(order)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-gray-600">
+                        {formatOrderDate(order.ordered_at ?? order.created_at ?? "")}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
       )}
     </div>
   );

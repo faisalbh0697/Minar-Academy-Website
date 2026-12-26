@@ -41,24 +41,24 @@ export default function DashboardStats({
 
   return (
     <div className="bg-white w-full">
-      <p className="text-xl font-semibold mb-4">Dashboard</p>
-      <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-4">
+      <p className="text-xl font-semibold mb-3">Dashboard</p>
+      <div className="w-full grid grid-cols-3 gap-2 md:gap-4">
         {stats.map((stat, idx) => {
           const card = (
             <div
-              className={`text-center border p-4 rounded flex flex-col items-center justify-center ${
+              className={`text-center border p-2 md:p-4 rounded flex flex-col items-center justify-center ${
                 stat.href
                   ? "hover:border-purple-300 hover:bg-purple-50 transition-colors cursor-pointer"
                   : ""
               }`}
             >
-              <div className="p-3 bg-purple-100 rounded-full w-fit">
+              <div className="p-2 md:p-3 bg-purple-100 rounded-full w-fit">
                 {stat.icon}
               </div>
-              <p className="text-base font-bold text-purple-600 mt-2">
+              <p className="text-base font-bold text-purple-600 mt-1 md:mt-2">
                 {stat.value}
               </p>
-              <p className="text-sm text-gray-700 mt-2 font-semibold">
+              <p className="text-[11px] md:text-sm text-gray-700 mt-1 font-semibold leading-tight">
                 {stat.label}
               </p>
             </div>

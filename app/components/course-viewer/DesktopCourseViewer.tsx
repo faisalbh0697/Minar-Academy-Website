@@ -6,6 +6,14 @@ import { CourseViewerProps, Lesson } from "./types";
 import { processCourseDetailsForViewer } from "./utils";
 import CourseCertificateCTA from "./CourseCertificateCTA";
 import CourseReviewPrompt from "./CourseReviewPrompt";
+import LessonPager from "./LessonPager";
+import {
+  readLastOpenedLessonId,
+  readLessonIdFromLocation,
+  writeLastOpenedLessonId,
+  writeLessonUrl,
+} from "./lessonUrl";
+import { findContinueLesson, lessonNeighbors } from "@/lib/courseLessonNav";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Download, Eye, ClipboardList } from "lucide-react";
@@ -19,7 +27,8 @@ import {
   getQuizStatusClasses,
   getQuizStatusLabel,
 } from "@/lib/quizHelpers";
-import { normalizeMediaUrl } from "@/lib/mediaUrl";
+import { downloadLessonResource } from "@/lib/downloadLessonResource";
+import { viewLessonMaterial } from "@/lib/lessonMaterial";
 
 export default function DesktopCourseViewer({
   courseDetails,
@@ -32,6 +41,7 @@ export default function DesktopCourseViewer({
   quizSubmissionStatuses = {},
   completedQuizIds: initialCompletedQuizIds = [],
   courseCertificate = null,
+  requestedLessonId = null,
 }: CourseViewerProps) {
   const [completedLessonIds, setCompletedLessonIds] = useState(
     userCompletedLessonIds
@@ -43,7 +53,7 @@ export default function DesktopCourseViewer({
     initialApiProgressPercent ?? null
   );
 
-  const { chapters, initialActiveLesson, progress } = useMemo(
+  const { chapters, progress } = useMemo(
     () =>
       processCourseDetailsForViewer(
         courseDetails,
@@ -53,8 +63,31 @@ export default function DesktopCourseViewer({
     [courseDetails, completedLessonIds, apiProgressPercent]
   );
 
-  const [activeLesson, setActiveLesson] = useState<Lesson | null>(
-    initialActiveLesson
+  const lessons = useMemo(
+    () => chapters.flatMap((chapter) => chapter.lessons),
+    [chapters]
+  );
+
+  const lessonById = useCallback(
+    (lessonId: number | null) =>
+      lessonId ? lessons.find((lesson) => lesson.id === lessonId) ?? null : null,
+    [lessons]
+  );
+
+  const [activeLesson, setActiveLesson] = useState<Lesson | null>(() => {
+    return (
+      lessonById(requestedLessonId) ??
+      findContinueLesson(lessons)
+    );
+  });
+
+  const openLesson = useCallback(
+    (lesson: Lesson, mode: "push" | "replace" = "push") => {
+      setActiveLesson(lesson);
+      writeLastOpenedLessonId(studentId, courseSlug, lesson.id);
+      writeLessonUrl(courseSlug, lesson.id, mode);
+    },
+    [courseSlug, studentId]
   );
 
   useEffect(() => {
@@ -70,6 +103,40 @@ export default function DesktopCourseViewer({
       setActiveLesson(refreshed);
     }
   }, [chapters, activeLesson]);
+
+  useEffect(() => {
+    const fromUrl = lessonById(requestedLessonId ?? readLessonIdFromLocation());
+    if (fromUrl) {
+      setActiveLesson(fromUrl);
+      writeLastOpenedLessonId(studentId, courseSlug, fromUrl.id);
+      if (!requestedLessonId) {
+        writeLessonUrl(courseSlug, fromUrl.id, "replace");
+      }
+      return;
+    }
+
+    const lastId = readLastOpenedLessonId(studentId, courseSlug);
+    const resume = findContinueLesson(lessons, lastId);
+    if (resume) {
+      setActiveLesson(resume);
+      writeLessonUrl(courseSlug, resume.id, "replace");
+    }
+    // Resume once per course. Later class switches go through openLesson.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courseSlug, studentId]);
+
+  useEffect(() => {
+    const onPop = () => {
+      const lesson = lessonById(readLessonIdFromLocation());
+      if (lesson) setActiveLesson(lesson);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [lessonById]);
+
+  const neighbors = activeLesson
+    ? lessonNeighbors(lessons, activeLesson.id)
+    : { prev: null, next: null, index: -1 };
 
   const handleLessonCompleted = useCallback(
     (lessonId: number, data?: CourseProgressData | null) => {
@@ -106,30 +173,39 @@ export default function DesktopCourseViewer({
     onProgressUpdate: handleProgressUpdate,
   });
 
-  const handleDownloadLessonResource = async (resource: {
+  const [downloadingResourceId, setDownloadingResourceId] = useState<
+    number | null
+  >(null);
+
+  const handleViewLessonResource = (resource: {
     file_path: string;
     title: string;
   }) => {
+    viewLessonMaterial(resource.file_path, resource.title);
+  };
+
+  const handleDownloadLessonResource = async (resource: {
+    id: number;
+    lesson_id?: number;
+    file_path: string;
+    title: string;
+  }) => {
+    if (downloadingResourceId != null) return;
+    setDownloadingResourceId(resource.id);
     try {
-      const fileUrl = normalizeMediaUrl(resource.file_path) ?? resource.file_path;
-      const res = await fetch(fileUrl, {
-        method: "GET",
+      await downloadLessonResource({
+        courseSlug,
+        lessonId: resource.lesson_id || activeLesson?.id || 0,
+        resourceId: resource.id,
+        filePath: resource.file_path,
+        fileName: resource.title,
+        accessToken,
       });
-
-      if (!res.ok) throw new Error("Failed to fetch file");
-
-      const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = resource.title; // filename
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(url);
     } catch (err) {
       console.error(err);
       toast.error("Download failed");
+    } finally {
+      setDownloadingResourceId(null);
     }
   };
 
@@ -173,11 +249,21 @@ export default function DesktopCourseViewer({
           </div>
 
           {/* LESSON TITLE */}
-          <div>
+          <div className="space-y-3">
             <h1 className="text-2xl font-semibold text-gray-900 mb-1">
               {activeLesson?.title}
             </h1>
-            <p className="text-gray-500 text-sm">{activeLesson?.title}</p>
+            {activeLesson?.description &&
+            activeLesson.description.trim() &&
+            activeLesson.description.trim() !== activeLesson.title.trim() ? (
+              <p className="text-gray-500 text-sm">{activeLesson.description}</p>
+            ) : null}
+            <LessonPager
+              hasPrev={Boolean(neighbors.prev)}
+              hasNext={Boolean(neighbors.next)}
+              onPrev={() => neighbors.prev && openLesson(neighbors.prev)}
+              onNext={() => neighbors.next && openLesson(neighbors.next)}
+            />
           </div>
 
           {/* ACTION BUTTONS */}
@@ -214,13 +300,10 @@ export default function DesktopCourseViewer({
                     <div className="flex gap-2">
                       {/* View Button */}
                       <button
-                        onClick={() =>
-                          window.open(
-                            normalizeMediaUrl(resource.file_path) ??
-                              resource.file_path,
-                            "_blank"
-                          )
-                        }
+                        type="button"
+                        onClick={() => handleViewLessonResource(resource)}
+                        aria-label={`View ${resource.title}`}
+                        title="View"
                         className="flex items-center justify-center w-8 h-8 rounded-full bg-blue-500 text-white hover:bg-blue-600"
                       >
                         <Eye className="w-4 h-4" />
@@ -228,8 +311,12 @@ export default function DesktopCourseViewer({
 
                       {/* Download Button */}
                       <button
+                        type="button"
                         onClick={() => handleDownloadLessonResource(resource)}
-                        className="flex items-center justify-center w-8 h-8 rounded-full bg-green-500 text-white hover:bg-green-600"
+                        disabled={downloadingResourceId === resource.id}
+                        aria-label={`Download ${resource.title}`}
+                        title="Download"
+                        className="flex items-center justify-center w-8 h-8 rounded-full bg-green-500 text-white hover:bg-green-600 disabled:opacity-60"
                       >
                         <Download className="w-4 h-4" />
                       </button>
@@ -265,7 +352,7 @@ export default function DesktopCourseViewer({
                   {chapter.lessons.map((lesson) => (
                     <div
                       key={lesson.id}
-                      onClick={() => setActiveLesson(lesson)}
+                      onClick={() => openLesson(lesson)}
                       className={`flex items-center gap-2 p-2 rounded cursor-pointer transition ${
                         activeLesson?.id === lesson.id
                           ? "bg-blue-50 text-blue-600"
@@ -273,9 +360,14 @@ export default function DesktopCourseViewer({
                       }`}
                     >
                       <span>{lesson.completed ? "✔️" : "▶️"}</span>
-                      <span className="text-sm font-medium">
+                      <span className="text-sm font-medium flex-1">
                         {lesson.title}
                       </span>
+                      {lesson.duration && lesson.duration !== "00:00" ? (
+                        <span className="text-xs text-gray-400 shrink-0">
+                          {lesson.duration}
+                        </span>
+                      ) : null}
                     </div>
                   ))}
                   {chapter.quizzes.map((quiz) => {

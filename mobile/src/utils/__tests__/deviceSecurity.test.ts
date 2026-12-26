@@ -66,6 +66,10 @@ describe("deviceSecurity", () => {
       process.env.EXPO_PUBLIC_SECURITY_FAIL_MODE = "safe";
       expect(getSecurityFailMode()).toBe("safe");
     });
+
+    it("defaults to safe so production check errors do not block class video", () => {
+      expect(getSecurityFailMode()).toBe("safe");
+    });
   });
 
   describe("checkDeviceSecurity", () => {
@@ -112,6 +116,20 @@ describe("deviceSecurity", () => {
         isExternalStorage: true,
       });
     });
+
+    it("defaults to fail-safe so a broken native check does not hide class video", async () => {
+      mockIsJailBroken.mockImplementation(() => {
+        throw new Error("native bridge down");
+      });
+
+      await expect(checkDeviceSecurity()).resolves.toEqual({
+        isRooted: false,
+        isDebugged: false,
+        canMockLocation: false,
+        isEmulator: false,
+        isExternalStorage: false,
+      });
+    });
   });
 
   describe("helpers", () => {
@@ -123,17 +141,17 @@ describe("deviceSecurity", () => {
       isExternalStorage: false,
     };
 
-    it("shouldBlockProtectedPlayback only for root or mock location", () => {
+    it("shouldBlockProtectedPlayback only for a confirmed root/jailbreak", () => {
       expect(shouldBlockProtectedPlayback(base)).toBe(false);
       expect(
         shouldBlockProtectedPlayback({ ...base, isDebugged: true })
       ).toBe(false);
+      expect(
+        shouldBlockProtectedPlayback({ ...base, canMockLocation: true })
+      ).toBe(false);
       expect(shouldBlockProtectedPlayback({ ...base, isRooted: true })).toBe(
         true
       );
-      expect(
-        shouldBlockProtectedPlayback({ ...base, canMockLocation: true })
-      ).toBe(true);
     });
 
     it("isSuspiciousDevice includes debug/emulator signals", () => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { findContinueLesson } from "@/lib/courseLessonNav";
 import {
   CourseChapter,
   CourseDetails,
@@ -139,7 +140,7 @@ export function mapCourseLessonToLesson(
     completed: completedLessonIds.has(lessonData.id),
     ...video,
     description: lessonData.description,
-    resources: lessonData.resources,
+    resources: Array.isArray(lessonData.resources) ? lessonData.resources : null,
   };
 }
 
@@ -202,7 +203,9 @@ export function processCourseDetailsForViewer(
       ? Math.round((completedLessonsOverall / totalLessonsOverall) * 100)
       : 0;
 
-  const initialActiveLesson = chapters[0]?.lessons[0] || null;
+  const flatLessons = chapters.flatMap((chapter) => chapter.lessons);
+  const initialActiveLesson =
+    findContinueLesson(flatLessons) ?? chapters[0]?.lessons[0] ?? null;
   const initialCurrentLessonTitle =
     initialActiveLesson?.title || courseDetails.title;
 

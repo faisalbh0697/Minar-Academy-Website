@@ -22,16 +22,19 @@ function formatPrice(amount: number): string {
   return `৳${amount.toLocaleString("bn-BD")}`;
 }
 
-function formatWhen(iso: string): string {
-  try {
-    return new Date(iso).toLocaleDateString("bn-BD", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  } catch {
-    return iso;
-  }
+function formatWhen(iso?: string): string {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString("bn-BD", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function paymentLabel(order: StudentOrder): string {
+  return order.payment_method || order.payment_type || "—";
 }
 
 function statusLabel(order: StudentOrder): string {
@@ -45,7 +48,7 @@ function OrderRow({ order }: { order: StudentOrder }) {
       <View style={styles.metaRow}>
         <Text style={styles.meta}>
           {formatPrice(order.total)}
-          {order.payment_method ? ` · ${order.payment_method}` : ""}
+          {` · ${paymentLabel(order)}`}
         </Text>
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{statusLabel(order)}</Text>
@@ -54,7 +57,7 @@ function OrderRow({ order }: { order: StudentOrder }) {
       <Text style={styles.subMeta}>
         {order.invoice_id ? `Invoice #${order.invoice_id}` : "—"}
         {" · "}
-        {formatWhen(order.created_at)}
+        {formatWhen(order.ordered_at ?? order.created_at)}
       </Text>
       {order.transaction_id ? (
         <Text style={styles.txn}>TXN: {order.transaction_id}</Text>

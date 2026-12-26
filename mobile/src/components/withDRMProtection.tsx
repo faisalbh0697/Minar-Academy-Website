@@ -58,8 +58,8 @@ function DRMLoadingFallback() {
 }
 
 /**
- * Blocks DRM / protected lesson playback when the device is rooted
- * or can mock location. Rest of the app is unaffected.
+ * Blocks lesson playback only when the device is confirmed rooted.
+ * Check failures must not hide class video from normal student phones.
  */
 export function withDRMProtection<P extends object>(
   WrappedComponent: React.ComponentType<P>,
@@ -88,7 +88,7 @@ export function withDRMProtection<P extends object>(
           setBlocked(shouldBlockProtectedPlayback(status));
         } catch {
           if (cancelled) return;
-          setBlocked(true);
+          setBlocked(false);
         } finally {
           if (!cancelled) setGateReady(true);
         }

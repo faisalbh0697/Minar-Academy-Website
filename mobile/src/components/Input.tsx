@@ -1,5 +1,7 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
+  findNodeHandle,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -9,6 +11,7 @@ import {
 } from "react-native";
 import { Iconify } from "react-native-iconify";
 
+import { useKeyboardScroll } from "@/components/Screen";
 import { useTranslation } from "@/i18n";
 import { colors, radii, spacing } from "@/theme";
 
@@ -17,8 +20,17 @@ type Props = TextInputProps & {
   error?: string;
 };
 
-export function Input({ label, error, style, secureTextEntry, ...rest }: Props) {
+export function Input({
+  label,
+  error,
+  style,
+  secureTextEntry,
+  onFocus,
+  ...rest
+}: Props) {
   const { t } = useTranslation();
+  const { scrollInputIntoView } = useKeyboardScroll();
+  const inputRef = useRef<TextInput>(null);
   const isPassword = secureTextEntry === true;
   const [hidden, setHidden] = useState(true);
 
@@ -27,6 +39,7 @@ export function Input({ label, error, style, secureTextEntry, ...rest }: Props) 
       <Text style={styles.label}>{label}</Text>
       <View style={styles.inputRow}>
         <TextInput
+          ref={inputRef}
           placeholderTextColor={colors.inkFaint}
           style={[
             styles.input,
@@ -36,6 +49,12 @@ export function Input({ label, error, style, secureTextEntry, ...rest }: Props) 
           ]}
           secureTextEntry={isPassword ? hidden : undefined}
           {...rest}
+          onFocus={(event) => {
+            onFocus?.(event);
+            const nodeHandle = findNodeHandle(inputRef.current);
+            const delayMs = Platform.OS === "android" ? 250 : 80;
+            setTimeout(() => scrollInputIntoView(nodeHandle), delayMs);
+          }}
         />
         {isPassword ? (
           <Pressable

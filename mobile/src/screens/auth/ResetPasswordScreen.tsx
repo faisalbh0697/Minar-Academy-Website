@@ -1,11 +1,5 @@
 import React, { useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import * as api from "@/api";
@@ -60,11 +54,7 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
   };
 
   return (
-    <Screen edges={["top", "left", "right", "bottom"]}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.flex}
-      >
+    <Screen scroll edges={["top", "left", "right", "bottom"]}>
         <View style={styles.langRow}>
           <LanguageToggle variant="light" />
         </View>
@@ -113,13 +103,11 @@ export function ResetPasswordScreen({ navigation, route }: Props) {
             onPress={() => navigation.navigate("Login")}
           />
         </View>
-      </KeyboardAvoidingView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   langRow: {
     alignItems: "flex-end",
     paddingHorizontal: spacing.xl,

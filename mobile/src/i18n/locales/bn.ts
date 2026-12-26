@@ -510,6 +510,8 @@ export const bn: TranslationTree = {
       offlineSaved: "অফলাইন আছে · মুছুন",
       saveOffline: "অফলাইনে সেভ করুন",
       download: "download",
+      downloadMaterial: "ম্যাটেরিয়াল ডাউনলোড",
+      viewMaterial: "ম্যাটেরিয়াল দেখুন",
       lessonCompleted: "লেসন সম্পন্ন হয়েছে",
       markingComplete: "সম্পন্ন করা হচ্ছে…",
       markComplete: "লেসন সম্পন্ন করুন",
@@ -521,6 +523,10 @@ export const bn: TranslationTree = {
       playerPreparing: "প্লেয়ার প্রস্তুত হচ্ছে…",
       videoNotFound: "ভিডিও পাওয়া যায়নি",
       videoPlayFailed: "এই লেসনের ভিডিও সোর্স প্লে করা যাচ্ছে না।",
+      videoStalled: "ভিডিও আটকে গেছে",
+      videoStalledHint:
+        "একই ওয়াইফাইয়ে অনেকে একসাথে দেখলে এমন হতে পারে। আবার চালান।",
+      retryPlayer: "আবার চালান",
       courseProgressLabel: "কোর্স অগ্রগতি {{percent}}%{{lessonsPart}}",
       courseProgressLessons: " · {{done}}/{{total}} লেসন সম্পন্ন",
       lessonWatchLabel: "এই লেসন {{percent}}% দেখেছেন",
@@ -716,6 +722,7 @@ export const bn: TranslationTree = {
     },
     viewer: {
       open: "খুলুন",
+      download: "ডাউনলোড",
     },
   },
 

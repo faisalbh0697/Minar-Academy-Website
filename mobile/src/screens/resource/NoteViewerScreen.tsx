@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Linking,
   Platform,
   StyleSheet,
@@ -16,19 +17,22 @@ import { Button } from "@/components/Button";
 import { Screen } from "@/components/Screen";
 import { useTranslation } from "@/i18n";
 import { buildPdfViewerHtml } from "@/lib/pdfViewerHtml";
+import { useProtectClassContent } from "@/lib/useProtectClassContent";
 import type { AppStackParamList } from "@/navigation/types";
 import { colors, spacing } from "@/theme";
 
 type Props = NativeStackScreenProps<AppStackParamList, "NoteViewer">;
 
 export function NoteViewerScreen({ navigation, route }: Props) {
+  useProtectClassContent("note-viewer");
   const { t } = useTranslation();
-  const { title, pdfUrl, fitWidth = false } = route.params;
+  const { title, pdfUrl, fileName, fitWidth = false } = route.params;
   const webRef = useRef<WebView>(null);
   const [pdfBase64, setPdfBase64] = useState<string | null>(null);
   const [loadingPdf, setLoadingPdf] = useState(fitWidth);
   const [viewerReady, setViewerReady] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
   const pageViewerUrl =
     Platform.OS === "android"
@@ -106,6 +110,45 @@ export function NoteViewerScreen({ navigation, route }: Props) {
     }
   };
 
+  const downloadMaterial = async () => {
+    if (downloading) return;
+    const isLocal =
+      pdfUrl.startsWith("file://") ||
+      Boolean(
+        FileSystem.documentDirectory &&
+          pdfUrl.startsWith(FileSystem.documentDirectory)
+      );
+    if (isLocal) {
+      Alert.alert(t("learning.lesson.offlineExists"));
+      return;
+    }
+    const dir = FileSystem.documentDirectory ?? FileSystem.cacheDirectory;
+    if (!dir) {
+      Alert.alert(t("learning.lesson.saveFailed"));
+      return;
+    }
+    setDownloading(true);
+    try {
+      const safeName = (fileName || title || "lesson-material.pdf").replace(
+        /[/\\?%*:|"<>]/g,
+        "_"
+      );
+      const target = `${dir}${safeName}`;
+      const result = await FileSystem.downloadAsync(pdfUrl, target);
+      if (result.status < 200 || result.status >= 300) {
+        throw new Error(t("learning.lesson.saveFailed"));
+      }
+      Alert.alert(t("learning.lesson.offlineExists"));
+    } catch {
+      Alert.alert(
+        t("learning.lesson.saveFailed"),
+        t("learning.lesson.saveFailedRetry")
+      );
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   const onMessage = useCallback((event: WebViewMessageEvent) => {
     try {
       const msg = JSON.parse(event.nativeEvent.data) as { type?: string };
@@ -124,12 +167,21 @@ export function NoteViewerScreen({ navigation, route }: Props) {
           title={title}
           onBack={() => navigation.goBack()}
           right={
-            <Button
-              title={t("resources.viewer.open")}
-              variant="ghost"
-              onPress={() => void openExternal()}
-              style={styles.openBtn}
-            />
+            <View style={styles.headerActions}>
+              <Button
+                title={t("resources.viewer.download")}
+                variant="ghost"
+                loading={downloading}
+                onPress={() => void downloadMaterial()}
+                style={styles.openBtn}
+              />
+              <Button
+                title={t("resources.viewer.open")}
+                variant="ghost"
+                onPress={() => void openExternal()}
+                style={styles.openBtn}
+              />
+            </View>
           }
         />
       }
@@ -206,8 +258,12 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
     zIndex: 1,
   },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
   openBtn: {
     minHeight: 36,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.sm,
   },
 });

@@ -9,7 +9,7 @@ import { redirect } from "next/navigation";
 
 export default async function LearningReportPage() {
   const session = await auth();
-  if (!session) redirect("/auth/login");
+  if (!session?.accessToken) redirect("/auth/login");
 
   const { items, summary, apiInsights } = await getStudentLearningReport(session);
 
