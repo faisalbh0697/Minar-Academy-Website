@@ -61,6 +61,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               email: credentials.email,
               password: credentials.password,
               device_id: credentials.device_id,
+              client_type: "web",
               ...(credentials.device_name
                 ? { device_name: credentials.device_name }
                 : {}),

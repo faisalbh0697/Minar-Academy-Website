@@ -46,6 +46,7 @@ export async function login(email: string, password: string) {
     password,
     device_id,
     device_name,
+    client_type: "app",
   });
   return data;
 }
